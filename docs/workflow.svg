@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 230" width="880" height="230" role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">Background research and follow-up lifecycle</title>
+  <desc id="wf-desc">Timeline showing an agent launching deep research in the background, continuing code edits while search runs, receiving a completion wake-up, and asking a follow-up with research_id that reuses saved pages without a new search query.</desc>
+  <style>
+    .bg { fill: #ffffff; stroke: #d0d7de; stroke-width: 1; }
+    .lane { stroke: #eaeef2; stroke-width: 1; }
+    .bar-chat { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+    .bar-research { fill: #ddf4ff; stroke: #54aeff; stroke-width: 1.2; }
+    .bar-followup { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1.2; }
+    .label { font: 600 12px ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .sub { font: 400 11px ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+    .mono { font: 500 10.5px ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace; fill: #1f2328; }
+    .mono-blue { font: 600 10.5px ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace; fill: #0969da; }
+    .mono-green { font: 600 10.5px ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace; fill: #1a7f37; }
+    .edge { stroke: #0969da; stroke-width: 1.4; fill: none; }
+    .edge-green { stroke: #1a7f37; stroke-width: 1.4; fill: none; }
+  </style>
+  <defs>
+    <marker id="wf-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0969da"/>
+    </marker>
+    <marker id="wf-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1a7f37"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="879" height="229" rx="10"/>
+  <line class="lane" x1="20" y1="116" x2="860" y2="116"/>
+
+  <text class="label" x="28" y="54">Main Agent</text>
+  <text class="sub" x="28" y="71">Coding session</text>
+
+  <text class="label" x="28" y="162">Research Worker</text>
+  <text class="sub" x="28" y="179">Plugin service</text>
+
+  <!-- Step 1: Launch -->
+  <rect class="bar-chat" x="156" y="34" width="132" height="48" rx="6"/>
+  <text class="mono" x="168" y="55">background: true</text>
+  <text class="sub" x="168" y="72">Gets research_id</text>
+
+  <!-- Step 2: Keep coding -->
+  <rect class="bar-chat" x="302" y="34" width="212" height="48" rx="6"/>
+  <text class="label" x="316" y="55">Continues editing &amp; testing</text>
+  <text class="sub" x="316" y="72">Session is not blocked</text>
+
+  <!-- Background research bar -->
+  <rect class="bar-research" x="196" y="140" width="318" height="52" rx="6"/>
+  <text class="mono-blue" x="210" y="162">deep research running</text>
+  <text class="sub" x="210" y="180">Searches, opens pages, checkpoints SSE evidence</text>
+
+  <!-- Wakeup + read -->
+  <rect class="bar-chat" x="530" y="34" width="138" height="48" rx="6"/>
+  <text class="mono" x="542" y="55">Wake + status</text>
+  <text class="sub" x="542" y="72">Reads cited summary</text>
+
+  <!-- Follow-up -->
+  <rect class="bar-followup" x="684" y="34" width="172" height="48" rx="6"/>
+  <text class="mono-green" x="696" y="55">Follow-up by ID</text>
+  <text class="sub" x="696" y="72">Passes research_id</text>
+
+  <rect class="bar-followup" x="684" y="140" width="172" height="52" rx="6"/>
+  <text class="mono-green" x="696" y="162">Replays saved turn</text>
+  <text class="sub" x="696" y="180">Checks prior pages first</text>
+
+  <!-- Connectors -->
+  <path class="edge" d="M 212 82 L 212 136" marker-end="url(#wf-blue)"/>
+  <path class="edge" d="M 514 156 C 542 156, 554 114, 554 86" marker-end="url(#wf-blue)"/>
+  <path class="edge-green" d="M 744 82 L 744 136" marker-end="url(#wf-green)"/>
+  <path class="edge-green" d="M 804 140 L 804 86" marker-end="url(#wf-green)"/>
+</svg>

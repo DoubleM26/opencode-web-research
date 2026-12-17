@@ -1,6 +1,6 @@
 # Release copy — draft for 0.1.0
 
-Fill in the confirmed public source repository URL before publishing. Set `repository` to `{ "type": "git", "url": "git+https://github.com/OWNER/REPO.git" }`, `homepage` to that repository's `#readme`, and `bugs.url` to its `/issues`. Use the same repository in the Market submission. Confirm the npm publishing account and package name before using these drafts.
+Source: [DoubleM26/opencode-web-research](https://github.com/DoubleM26/opencode-web-research). npm package: `opencode-web-research`.
 
 ## GitHub and npm
 
@@ -26,7 +26,7 @@ Draft for the [plugin submission form](https://github.com/awesome-market/awesome
 
 - **Title:** `[submit] opencode-web-research`
 - **npm package:** `opencode-web-research`
-- **GitHub repository:** confirmed public source repository URL
+- **GitHub repository:** https://github.com/DoubleM26/opencode-web-research
 - **Description (English):** Web research for OpenCode V2: cited answers, background jobs, and follow-up questions.
 - **Type:** `plugin`
 - **Category:** Tools & capabilities

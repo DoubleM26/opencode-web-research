@@ -1,0 +1,15 @@
+# OpenCode Web Research
+
+> OpenCode V2 server plugin for cited web research, background search, and follow-up questions that reuse saved research. Package: opencode-web-research. Requires OpenCode 2.6.x and a configured Responses provider with hosted web_search.
+
+Use `web_research` for a cited answer, a question that needs multiple sources, or an investigation that can run while the agent works. For a known URL, OpenCode's built-in `webfetch` is usually enough. The selected provider charges its usual API usage or subscription quota.
+
+With the user's approval, install `opencode-web-research@0.1.0` using `opencode plugin add opencode-web-research@0.1.0`, or add the same pinned package to the project's `plugins` array. Ask the user to connect the provider through OpenCode if needed. Verify with `opencode plugin list`.
+
+## Documentation
+
+- [Installation, compatibility, and configuration](https://github.com/DoubleM26/opencode-web-research/blob/v0.1.0/README.md#install)
+- [Agent guide: tool inputs, background jobs, and follow-ups](https://github.com/DoubleM26/opencode-web-research/blob/v0.1.0/README.md#agent-guide)
+- [npm package](https://www.npmjs.com/package/opencode-web-research)
+- [Benchmark results and limits](https://github.com/DoubleM26/opencode-web-research/blob/v0.1.0/benchmark/RESULTS.md)
+- [Source and issue tracker](https://github.com/DoubleM26/opencode-web-research)

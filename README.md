@@ -1,6 +1,26 @@
 # OpenCode Web Research
 
-Web search with citations for OpenCode V2. Use `web_research` to look up a flag in versioned docs, check conflicting sources, or continue a saved investigation. The plugin uses your OpenCode provider connection and returns a compact answer with citations. Use `web_research_control` to retrieve the rest of the sources.
+**Let your agent search the web while you keep coding.**
+
+`opencode-web-research` is an OpenCode V2 plugin that runs searches in a separate conversation. Your agent gets a short answer with citations and a research ID. The full answer and source list stay on disk, so you can inspect them later without filling the chat with search results.
+
+[Install](#install) · [Agent guide](#agent-guide) · [Compatibility](#compatibility-and-authentication) · [Benchmarks](#benchmarks)
+
+![OpenCode sends a question to a separate research model. The plugin saves the full results locally and returns a cited answer to the chat.](https://raw.githubusercontent.com/DoubleM26/opencode-web-research/v0.1.0/docs/architecture.svg)
+
+## Why use this plugin?
+
+Before moving a SQLite database to a shared volume, you might need to check both the limits of write-ahead logging (WAL) and the settings in your codebase. You can ask OpenCode to do both at once.
+
+> Use web_research in the background to check whether SQLite WAL works on a network filesystem. Cite the SQLite docs. While it runs, check how we configure journal mode.
+
+When the search finishes, OpenCode notifies the agent in the same session. Ask "What happens if a reader keeps a transaction open?" and the agent can use the research ID to check the pages it already found.
+
+![The agent starts background research, continues editing and testing, then uses the completed research ID to ask a follow-up.](https://raw.githubusercontent.com/DoubleM26/opencode-web-research/v0.1.0/docs/workflow.svg)
+
+## Choose a search depth
+
+`standard` is the default. Any mode can run in the background.
 
 | Mode | Example |
 | --- | --- |
@@ -10,16 +30,22 @@ Web search with citations for OpenCode V2. Use `web_research` to look up a flag 
 
 ## Install
 
-Targets OpenCode **2.6.x**. The packaged install and live smoke test used **2.6.0**. Live research also needs an OpenCode provider connection and an enabled Responses model with hosted `web_search` (see [compatibility](#compatibility-and-authentication)).
+Use OpenCode **2.6.x** with a [connected provider](#compatibility-and-authentication) that supports hosted `web_search` through the Responses API. The chat itself can use a different model.
 
-Once `0.1.0` is published, install the pinned release globally with:
+### From a source checkout
+
+Run `npm ci` in the checkout. Add the checkout's absolute directory path to `plugins` in your project's `opencode.json` or `opencode.jsonc`. If another plugin defines `web_research` or `web_research_control`, disable it for this project first. Run `opencode plugin list` from the project to check the installation.
+
+### From npm
+
+Use these commands to install `0.1.0` globally and check that OpenCode lists it.
 
 ```sh
 opencode plugin add opencode-web-research@0.1.0
 opencode plugin list
 ```
 
-For one project, merge this entry into its `opencode.json` or `opencode.jsonc`:
+For a project install, add the package to the existing `plugins` array in `opencode.json` or `opencode.jsonc`.
 
 ```json
 {
@@ -28,33 +54,67 @@ For one project, merge this entry into its `opencode.json` or `opencode.jsonc`:
 }
 ```
 
-From a source checkout before publication, run `npm ci` in the checkout and use the checkout directory's absolute path as the plugin entry instead. If a private plugin already defines either tool, disable that plugin for the same OpenCode location before loading this one.
-
 ### Installation for AI agents
 
-1. Check `opencode --version`. Confirm the user approved the pinned package (or trusted checkout) and the intended scope: a global install affects all projects. Installation runs third-party code in the OpenCode server.
+1. Check `opencode --version`. Confirm the user approved the pinned package or trusted checkout and the intended scope. A global install runs plugin code in the OpenCode server for all projects.
 2. Use the matching install method above. Merge config entries without replacing other settings. Respect shell and edit approvals and any [`plugin.use` policy](https://opencode.ai/docs/policies#mcp-servers-skills-and-plugins).
-3. Check `opencode plugin list` from the target project. Ask the user to complete `/connect` if needed; credentials belong in OpenCode, never in the agent chat or the plugin's options. Installation alone doesn't require a live research request.
+3. Check `opencode plugin list` from the target project. If the provider needs credentials, ask the user to sign in through `/connect`. Keep credentials out of the chat and plugin options. You can verify installation without making a paid search.
 
-## Use it
+## Agent guide
 
-In an OpenCode session, try: “Use `web_research` in quick mode to find the official SQLite foreign-key documentation and cite it.” Give the agent versions or dates when they matter. For a known URL, use OpenCode's `webfetch` tool.
+Use `webfetch` to read a known URL. Use OpenCode's built-in `websearch` to find a page. Choose `web_research` when you need an answer with citations or expect to ask follow-up questions.
+
+### Start a search
+
+`web_research` requires a self-contained `query` of up to 16,000 characters. The research model doesn't see the main chat, so include any relevant versions, dates or constraints. OpenCode checks the `websearch` permission for both `web_research` and `web_research_control`.
+
+| Optional input | Behavior |
+| --- | --- |
+| `depth` | `quick` for a fact or link, `standard` for a focused answer (default), `deep` for a question that needs several sources or has conflicting evidence. |
+| `background` | Defaults to `false`. Set it to `true` to get a `research_id` immediately and keep working. |
+| `allowed_domains`, `blocked_domains` | Arrays of up to 100 hostnames each, such as `["sqlite.org"]`. Omit schemes and paths. |
+| `research_id` | Ask a new question using a completed turn's history. The follow-up inherits its depth and domain filters unless you override them. |
+
+### Background search and follow-up
+
+These examples show OpenCode tool calls. Replace the ID in each call with the value from the first result.
 
 ```text
-web_research({ query: "Find the official git push --force-with-lease docs", depth: "quick" })
-web_research({ query: "Compare PostgreSQL 16 isolation levels with the SQL standard", depth: "deep", background: true })
+web_research({
+  query: "Can clients on different hosts share a SQLite WAL database over a network filesystem?",
+  allowed_domains: ["sqlite.org"],
+  depth: "deep",
+  background: true
+})
 web_research_control({ research_id: "<returned ID>", action: "wait" })
 web_research_control({ research_id: "<returned ID>", action: "sources" })
-web_research({ query: "Now verify a write-skew example", research_id: "<completed ID>" })
+web_research({
+  research_id: "<returned ID>",
+  query: "How does a long-running reader affect WAL checkpoints on a single host?"
+})
 ```
 
-`background: true` returns a research ID so the session can keep working. Let the completion message wake the session, or use `wait` if you need the answer now. `status`, `wait`, `cancel`, `sources`, and `report` operate on that ID without making another research request. `cancel` closes the local stream. `sources` lists available retrieved URLs, 40 per page; pass `next_offset` as `offset` to fetch the next page. `report` saves Markdown locally with `edit` permission. Both tools use OpenCode's `websearch` permission.
+While a job is `running`, continue other work until the completion message arrives. Use `wait` if you need the answer before you can proceed. Check `status` and `warnings` before relying on the result. A `completed` turn can still contain a citation that supports only part of a claim.
 
-A follow-up on a completed ID makes a new request with saved history, using the original provider connection and model. To restrict search to particular domains, use `allowed_domains` or `blocked_domains` with hostnames such as `sqlite.org`.
+Only `completed` turns accept follow-ups. Each follow-up makes a new request on the original account and model and gets its own ID. Keep the new ID to continue that branch.
+
+### Inspect or stop a job
+
+`web_research_control` requires `research_id` and `action`. These calls use saved or running work without starting a new search.
+
+| Action | What it does |
+| --- | --- |
+| `status` | Returns the current state and, when ready, the compact result. |
+| `wait` | Waits for the job to finish and returns the result. |
+| `sources` | Lists retrieved URLs, 40 at a time. Pass `next_offset` as `offset` for the next page. |
+| `cancel` | Stops the local stream. You can still inspect saved evidence. |
+| `report` | Writes a Markdown report after OpenCode grants `edit` permission. |
+
+If a job stops early, inspect `stop_reason`, `warnings` and `sources` before deciding whether to make another request.
 
 ### Offline demo
 
-From the source checkout, run `node demo/replay.mjs` (tested with Node.js 24). It replays a synthetic provider stream through the research job code without OpenCode or provider credentials. Expected output:
+Run `node demo/replay.mjs` in the source checkout with Node.js 24. It replays a simulated search without OpenCode or provider credentials. The last line shows that waiting and listing sources used the same request.
 
 ```text
 start: running
@@ -66,7 +126,7 @@ fixture requests: 1
 
 ## Compatibility and authentication
 
-Connect or select the active account in OpenCode with `/connect`. Current verification:
+Use `/connect` to select the account in OpenCode. We tested installation and live searches on OpenCode 2.6.0.
 
 | OpenCode connection | Research endpoint | Evidence |
 | --- | --- | --- |
@@ -77,13 +137,13 @@ Connect or select the active account in OpenCode with `/connect`. Current verifi
 
 Chat Completions-only endpoints and provider-native search APIs outside Responses are unsupported. Those providers can still power the main chat while an eligible provider handles research.
 
-## Routing and usage
+## Configuration and usage
 
 In `auto` mode, the plugin tries the chat's provider first. If preflight finds the route incompatible, it can fall back to OpenAI before sending the request. Pinning `provider` disables fallback. An upstream error ends the run without a retry, and API-key fallback requires explicit opt-in.
 
 The running OpenCode process remembers explicit upstream support or rejection for up to an hour, scoped to the connection and research model. Generic errors, expired credentials and rate limits do not mark a model incompatible. The first request on a newly configured route is a real search, with ordinary billing or quota use.
 
-Configure routing and model preferences with the plugin's object form in `opencode.json(c)`:
+To change routing or model preferences, replace the plugin's string entry in `opencode.json(c)` with an object. For a local installation, set `package` to the checkout's absolute path.
 
 ```jsonc
 {
@@ -106,15 +166,15 @@ Omit `models` to use available compatible models, preferring Luna for quick and 
 
 For a gateway, first verify that its endpoint and model run hosted `web_search`. Configure the provider and API-key connection in OpenCode with a Responses model package such as `@opencode/ai/providers/openai-compatible/responses`. In the plugin options, set `compatibleProviders` to e.g. `[{ "provider": "gateway", "baseURL": "https://gateway.example/v1" }]` and use an enabled catalog model. Match the provider's API base URL without `/responses`.
 
-Quick uses less reasoning and requests less web content than standard or deep. It has a 30-second local deadline. Standard is the default; deep can take several minutes. Actual times and availability depend on the model, provider and account.
+Quick requests less web content and uses less reasoning than standard or deep. It has a 30-second local deadline. Standard is the default. Deep can take several minutes.
 
 The research request uses the selected account's API billing or subscription quota. Results include upstream token counts when the provider reports them. The main chat also uses tokens to read the tool output. See [OpenAI API pricing](https://developers.openai.com/api/docs/pricing/#built-in-tools) and [Codex pricing](https://developers.openai.com/codex/pricing/).
 
-## When to use this plugin
+## Benchmarks
 
-Use `web_research` when you want a cited synthesis, an investigation that can run in the background, or a follow-up that can reuse earlier research. OpenCode's built-in `websearch` is a good default when the agent only needs to discover a page or grab a few search results. Native hosted search plugins can keep search inside the main model's request; this plugin runs research through a separate model and returns its answer to the chat.
+We replayed 15 saved searches through the previous and current versions of the result formatter. The compact view reduced the character count by a median of **64.4%** and kept all 136 cited URLs in that sample. Billing also depends on the research model and the web content it reads.
 
-In a SQLite WAL pilot, built-in Exa and three other plugins answered all three required facts with official citations. Built-in Exa was faster than this plugin on both the initial question and a follow-up. This plugin reused the prior research ID without a new search query. See `benchmark/RESULTS.md` in the source checkout for measurements and the pinned compatibility matrix. The pilot is too small to rank search quality.
+On the SQLite WAL question, built-in Exa answered in 5.78 seconds and this plugin took 15.70 seconds. Both covered all three required facts. On the follow-up, the plugin reopened an earlier page without issuing a new search query. The [benchmark results](https://github.com/DoubleM26/opencode-web-research/blob/v0.1.0/benchmark/RESULTS.md) include the model settings, token counts and cases where the citations fell short.
 
 ## Privacy and local data
 
@@ -137,4 +197,4 @@ For a global npm install, run `opencode plugin remove opencode-web-research@0.1.
 
 ## Development
 
-Run `npm ci` and `npm test`. To verify that a freshly packed install registers both tools in a clean OpenCode instance, run `node test/install-smoke.mjs /absolute/path/to/native/opencode`. This uses no model credentials. If the npm registry is unavailable, append `--offline-cache /absolute/path/to/npm/cache` to install the locked SDK dependencies from a populated cache. Run `node test/lifecycle-smoke.mjs /absolute/path/to/native/opencode` for the isolated cancellation, restart, account-scope, and retention checks. See `benchmark/` in the source checkout for live results and the comparison protocol. This is an independent [MIT-licensed](LICENSE) OpenCode plugin.
+Run `npm ci` and `npm test`. To verify that a freshly packed install registers both tools in a clean OpenCode instance, run `node test/install-smoke.mjs /absolute/path/to/native/opencode`. This uses no model credentials. If the npm registry is unavailable, append `--offline-cache /absolute/path/to/npm/cache` to install the locked SDK dependencies from a populated cache. Run `node test/lifecycle-smoke.mjs /absolute/path/to/native/opencode` for the isolated cancellation, restart, account-scope, and retention checks. See `benchmark/` in the source checkout for live results and the comparison protocol. This is an independent [MIT-licensed](https://github.com/DoubleM26/opencode-web-research/blob/v0.1.0/LICENSE) OpenCode plugin.

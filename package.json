@@ -9,6 +9,9 @@
   "files": ["src"],
   "keywords": ["opencode", "opencode-plugin", "opencode-v2", "web-search", "web-research", "deep-research", "citations", "openai", "chatgpt", "codex"],
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/DoubleM26/opencode-web-research.git" },
+  "homepage": "https://github.com/DoubleM26/opencode-web-research#readme",
+  "bugs": { "url": "https://github.com/DoubleM26/opencode-web-research/issues" },
   "peerDependencies": {
     "@opencode/plugin": "~2.6.0"
   },

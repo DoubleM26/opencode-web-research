@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390" role="img" aria-labelledby="title desc">
+  <title id="title">OpenCode Web Research architecture</title>
+  <desc id="desc">OpenCode sends a question to a separate Responses model. The plugin saves the full answer, source URLs and history locally. The chat gets a compact answer with citations, warnings, a research ID and usage when available. Use the ID to inspect sources or ask a follow-up.</desc>
+  <style>
+    .bg { fill: #ffffff; stroke: #d0d7de; stroke-width: 1; }
+    .panel { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1.25; }
+    .panel-accent { fill: #eef6ff; stroke: #80b6ff; stroke-width: 1.25; }
+    .panel-store { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.25; stroke-dasharray: 4 3; }
+    .box { fill: #ffffff; stroke: #d0d7de; stroke-width: 1; }
+    .pill { fill: #ddf4ff; stroke: #54aeff; stroke-width: 1; }
+    .pill-green { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1; }
+    text { font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+    .h1 { font-weight: 600; font-size: 14px; fill: #1f2328; }
+    .mono, .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+    .path { font-size: 11px; }
+    .tag { font-weight: 600; fill: #0969da; }
+    .tag-green { font-weight: 600; fill: #1a7f37; }
+    .line { stroke: #57606a; stroke-width: 1.4; fill: none; }
+    .line-accent { stroke: #0969da; stroke-width: 1.6; fill: none; }
+    .line-return { stroke: #1a7f37; stroke-width: 1.7; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#57606a"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0969da"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1a7f37"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="879" height="389" rx="10"/>
+
+  <g id="chat">
+    <rect class="panel" x="16" y="16" width="250" height="358" rx="8"/>
+    <text class="h1" x="32" y="44">OpenCode chat session</text>
+    <text x="32" y="64">Claude, Gemini, GPT or a local model</text>
+
+    <rect class="box" x="32" y="82" width="218" height="72" rx="6"/>
+    <text class="mono" x="44" y="104">web_research({</text>
+    <text class="mono" x="56" y="122">query, depth, background</text>
+    <text class="mono" x="44" y="140">})</text>
+
+    <rect class="pill-green" x="32" y="170" width="218" height="78" rx="6"/>
+    <text class="tag-green" x="44" y="192">Compact tool view (−64.4%)</text>
+    <text x="44" y="212">Cited answer and warnings</text>
+    <text class="mono" x="44" y="232">research_id + usage</text>
+
+    <text x="32" y="273">Raw page contents and long URL</text>
+    <text x="32" y="291">lists stay out of the chat context.</text>
+    <rect class="box" x="32" y="312" width="218" height="46" rx="6"/>
+    <text class="mono" x="141" y="339" text-anchor="middle">sources / follow-up</text>
+  </g>
+
+  <g id="plugin">
+    <rect class="panel-accent" x="296" y="16" width="288" height="248" rx="8"/>
+    <text class="h1" x="312" y="44">opencode-web-research</text>
+    <text x="312" y="64">Native OpenCode V2 server plugin</text>
+
+    <rect class="box" x="312" y="82" width="256" height="72" rx="6"/>
+    <text class="mono" x="326" y="112">Provider router</text>
+    <text x="326" y="133">Chat provider or preflight fallback</text>
+
+    <rect class="box" x="312" y="170" width="256" height="78" rx="6"/>
+    <text class="mono" x="326" y="203">Job and evidence manager</text>
+    <text x="326" y="224">Wait in chat or notify on completion</text>
+  </g>
+
+  <g id="storage">
+    <rect class="panel-store" x="296" y="292" width="288" height="82" rx="8"/>
+    <text class="path" x="440" y="316" text-anchor="middle">~/.local/share/opencode/web-research</text>
+    <text x="440" y="337" text-anchor="middle">Full answer, all URLs and encrypted reasoning</text>
+    <text x="440" y="355" text-anchor="middle">Saved for 30 days by default</text>
+  </g>
+
+  <g id="research">
+    <rect class="panel" x="614" y="16" width="250" height="358" rx="8"/>
+    <text class="h1" x="630" y="44">Isolated research turn</text>
+    <text x="630" y="64">Responses API + hosted web_search</text>
+
+    <rect class="pill" x="630" y="82" width="218" height="72" rx="6"/>
+    <text class="tag" x="642" y="112">Quick uses Luna</text>
+    <text class="tag" x="642" y="133">Standard and deep use Sol</text>
+
+    <rect class="box" x="630" y="170" width="218" height="104" rx="6"/>
+    <text class="mono" x="642" y="193">Iterative web actions</text>
+    <text x="642" y="215">Search queries</text>
+    <text class="mono" x="642" y="235">open_page / find_in_page</text>
+    <text x="642" y="255">Source and domain checks</text>
+
+    <rect class="box" x="630" y="290" width="218" height="68" rx="6"/>
+    <text x="642" y="310">Uses your OpenCode connection.</text>
+    <text x="642" y="328">Follow-ups replay saved history</text>
+    <text x="642" y="346">on the same account and model.</text>
+  </g>
+
+  <path class="line-accent" d="M250 118 H308" marker-end="url(#arrow-blue)"/>
+  <path class="line-accent" d="M568 118 H626" marker-end="url(#arrow-blue)"/>
+  <path class="line" d="M630 209 H572" marker-end="url(#arrow)"/>
+  <path class="line-return" d="M312 209 H254" marker-end="url(#arrow-green)"/>
+  <path class="line" d="M440 248 V288" marker-end="url(#arrow)"/>
+  <path class="line" d="M250 335 H292" marker-end="url(#arrow)"/>
+</svg>
