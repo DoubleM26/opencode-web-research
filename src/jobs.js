@@ -3,7 +3,8 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { continueRequest } from "./conversation.js"
-import { consume, initialState, snapshot, transport } from "./protocol.js"
+import { consume, initialState, readHTTPError, snapshot, transport } from "./protocol.js"
+import { assertResearchCapability, observeResearchCapability } from "./router.js"
 import { researchBody, searchRequest, searchResult, usageSummary } from "./search.js"
 
 const researchID = /^research_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
@@ -15,6 +16,7 @@ function scope(auth) {
 }
 
 function workerAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false
   try {
     process.kill(pid, 0)
     return true
@@ -44,7 +46,7 @@ function render(job, full = false) {
 }
 
 function progress(job) {
-  const actions = (job.state.final?.output || job.state.output).filter(item => item.type === "web_search_call")
+  const actions = (job.state.final?.output || job.state.output).filter(item => item?.type === "web_search_call")
   const usage = usageSummary(job.state.final?.usage)
   return {
     research_id: job.id,
@@ -112,9 +114,14 @@ export class ResearchService {
     return job
   }
 
-  async load(id, authorize) {
+  async readCurrent(id) {
     const job = await this.read(id)
     if (expired(job)) throw new Error("Research not found or expired")
+    return job
+  }
+
+  async load(id, authorize) {
+    const job = await this.readCurrent(id)
     const auth = await authorize(job.provider)
     if (job.scope !== scope(auth)) throw new Error("Research belongs to a different provider connection or account")
     return { job, auth }
@@ -127,6 +134,7 @@ export class ResearchService {
   async start(args, context, auth, { parent, retentionDays = 30 } = {}) {
     if (parent && parent.scope !== scope(auth)) throw new Error("Research connection changed")
     const input = { ...args, model: parent?.request.body.model || auth.model }
+    assertResearchCapability(auth, input.model)
     const request = parent ? continueRequest(parent, input, searchRequest) : searchRequest(input)
     void this.maintain(context.location).catch(() => {})
     const id = `research_${randomUUID()}`
@@ -143,23 +151,28 @@ export class ResearchService {
     const controller = new AbortController()
     const entry = { job, controller, waiters: 0 }
     this.active.set(id, entry)
-    try {
-      await this.save(job)
+    const initialized = this.save(job).then(() => {
       context.signal?.throwIfAborted()
-    } catch (error) {
+    }).catch(async error => {
       await rm(directory, { recursive: true, force: true }).catch(() => {})
-      this.active.delete(id)
       throw error
-    }
+    })
 
     const stop = () => controller.abort("user_cancelled")
-    if (!args.background) context.signal?.addEventListener("abort", stop, { once: true })
-    entry.done = this.run(job, auth, controller).finally(() => {
+    entry.done = initialized.then(() => {
+      if (!args.background) {
+        if (context.signal?.aborted) stop()
+        else context.signal?.addEventListener("abort", stop, { once: true })
+      }
+      return this.run(job, auth, controller)
+    }).finally(() => {
       context.signal?.removeEventListener("abort", stop)
-      this.active.delete(id)
+      entry.settled = true
+      if (!entry.waiters) this.active.delete(id)
     })
     // Detached producers must not leak unhandled rejections to the OpenCode server.
     void entry.done.then(() => this.deliver(job)).catch(() => {})
+    await initialized
     if (args.background) return { content: output(job), metadata: progress(job) }
     return this.wait(job, context, { ownsStream: true })
   }
@@ -173,6 +186,9 @@ export class ResearchService {
       readFile(this.path(job.id, "cancel")).then(() => controller.abort("user_cancelled"), () => {})
     }, 1000)
     cancellation.unref()
+    let statusCode
+    const privateValues = [auth.apiKey, ...Object.entries(auth.headers ?? {})
+      .filter(([name]) => /auth|key|secret|token|cookie/i.test(name)).map(([, value]) => value)]
     try {
       const headers = new Headers(auth.headers)
       headers.set("Authorization", `Bearer ${auth.apiKey}`)
@@ -183,7 +199,9 @@ export class ResearchService {
         body: JSON.stringify(researchBody(job.request.body, auth)),
       })
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {})
+        statusCode = response.status
+        const error = await readHTTPError(response, privateValues)
+        if (error) job.state.final = { status: "failed", output: job.state.output, error }
         job.status = "failed"
         job.stopReason = `http_${response.status}`
         return
@@ -194,7 +212,7 @@ export class ResearchService {
         return
       }
       let lastSaved = 0
-      await consume(response, { signal, state: job.state, forceSSE: auth.format !== "api",
+      await consume(response, { signal, state: job.state, forceSSE: auth.format !== "api", privateValues,
         event: async event => {
           if (!job.state.final && (event.type === "response.output_item.done" || Date.now() - lastSaved >= 1000)) {
             await this.save(job)
@@ -216,7 +234,8 @@ export class ResearchService {
     } finally {
       clearTimeout(deadline)
       clearInterval(cancellation)
-      if (this.active.get(job.id)?.waiters) job.notify = false
+      observeResearchCapability(auth, job.request.body.model, { completedSearch: progress(job).searches > 0,
+        providerError: job.state.final?.error, statusCode })
       job.endedAt = Date.now()
       await this.saveTerminal(job)
     }
@@ -266,9 +285,18 @@ export class ResearchService {
     try {
       // No extra provider request is ever needed to attach to an active run.
       await Promise.race([entry.done, stopped])
+      if (!ownsStream) context.signal?.throwIfAborted()
+      if (job.notify) {
+        job.notify = false
+        await this.saveTerminal(job)
+      }
     } finally {
       clearInterval(timer)
       entry.waiters--
+      if (entry.settled && !entry.waiters) {
+        this.active.delete(job.id)
+        void this.deliver(job).catch(() => {})
+      }
       context.signal?.removeEventListener("abort", onStop)
       await updating
     }
@@ -327,7 +355,7 @@ export class ResearchService {
       else await this.saveTerminal(job)
     }
     for (const entry of await readdir(this.root, { withFileTypes: true }).catch(() => [])) {
-      if (!entry.isDirectory() || !researchID.test(entry.name) || this.active.has(entry.name)) continue
+      if (!entry.isDirectory() || !researchID.test(entry.name) || this.active.has(entry.name) || this.notifying.has(entry.name)) continue
       try {
         const job = await this.read(entry.name)
         if (job.status === "running") continue

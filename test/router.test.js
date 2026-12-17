@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { parseOptions, resolveProviderAuth, resolveResearchAuth } from "../src/router.js"
+import { assertResearchCapability, observeResearchCapability, parseOptions, resolveProviderAuth, resolveResearchAuth } from "../src/router.js"
 
 const OPENAI = "https://api.openai.com/v1"
 const CODEX = "https://chatgpt.com/backend-api/codex"
@@ -11,6 +11,8 @@ const CHAT = "@opencode/ai/providers/openai-compatible"
 const sessionID = "ses_router_test"
 const request = { sessionID }
 const optionsForGateway = { compatibleProviders: [{ provider: "gateway", baseURL: GATEWAY }] }
+const searchCompleted = { completedSearch: true }
+const searchRejected = { statusCode: 400, providerError: { code: "unsupported_tool", param: "tools[0].type" } }
 
 function provider(id, overrides) {
   return { id, package: RESPONSES, activation: "auto", name: id, ...overrides }
@@ -100,9 +102,10 @@ test("pinned research and auth-only lookup ignore the session and use the same a
   assert.equal(auth.format, "siwc")
   assert.equal(auth.baseURL, OPENAI)
   assert.equal(auth.apiKey, "fake-oauth-access")
-  assert.deepEqual(await resolveResearchAuth(host, options, { ...request, providerID: "openai" }), {
-    ...auth, model: "gpt-6.1-sol",
-  })
+  const { routing, ...researchAuth } = await resolveResearchAuth(host, options, { ...request, providerID: "openai" })
+  assert.deepEqual(researchAuth, { ...auth, model: "gpt-6.1-sol" })
+  assert.deepEqual(routing, { mode: "pinned", attempts: [{ route: "primary", provider: "openai", code: "selected",
+    model: "gpt-6.1-sol", format: "siwc", capability: "native_default" }] })
   await assert.rejects(resolveResearchAuth(host, options, { ...request, providerID: "missing" }), /missing.*unavailable/)
   assert(!host.calls.some(([call, id]) => call === "session" || id === "other"))
 })
@@ -120,10 +123,13 @@ test("legacy OAuth pins the Codex origin, uses active account headers and surviv
     connection: () => active, credential: () => access(method, token, { accountID: "test-account" }),
   })
   const first = await resolveResearchAuth(host, {}, request)
-  assert.deepEqual({ ...first, scopeKey: undefined }, {
-    provider: "openai", baseURL: CODEX, format: "chatgpt", apiKey: token, model: "gpt-6.1-sol",
-    headers: { "chatgpt-account-id": "test-account", originator: "opencode", "x-configured": "yes",
-      "x-codex-beta-features": "remote_compaction_v2" }, scopeKey: undefined,
+  assert.equal(first.provider, "openai")
+  assert.equal(first.baseURL, CODEX)
+  assert.equal(first.format, "chatgpt")
+  assert.equal(first.apiKey, token)
+  assert.equal(first.model, "gpt-6.1-sol")
+  assert.deepEqual(first.headers, { "chatgpt-account-id": "test-account", originator: "opencode", "x-configured": "yes",
+    "x-codex-beta-features": "remote_compaction_v2",
   })
   assert.match(first.scopeKey, /^[a-f0-9]{64}$/)
   token = "fake-refreshed-token"
@@ -161,43 +167,78 @@ test("falls back only after preflight incompatibility and requires opt-in for ke
   for (const selected of ["other", "missing", undefined]) {
     const host = mockHost({ selected, providers, models: modelInventory,
       ...(selected === undefined && { configuredSession: () => ({}) }), connection: envKey, credential: key() })
-    await assert.rejects(resolveResearchAuth(host, {}, request), /allowApiKeyFallback: true/)
+    await assert.rejects(resolveResearchAuth(host, {}, request), error => {
+      assert.match(error.message, /allowApiKeyFallback: true/)
+      assert.equal(error.code, "api_key_fallback_disallowed")
+      assert.equal(error.routing.attempts.length, 2)
+      assert.deepEqual(error.routing.attempts[1], { route: "fallback", provider: "openai", code: "api_key_fallback_disallowed" })
+      return true
+    })
     assert(!host.calls.some(([call]) => call === "resolve"))
     assert.equal((await resolveResearchAuth(host, { allowApiKeyFallback: true }, request)).provider, "openai")
   }
   const host = mockHost({ selected: "other", providers, models: modelInventory,
     connection: oauth(), credential: access("chatgpt-token-sharing") })
-  assert.equal((await resolveResearchAuth(host, { provider: "other" }, request)).format, "siwc")
+  const auth = await resolveResearchAuth(host, {}, request)
+  assert.deepEqual(auth.routing, { mode: "auto", attempts: [
+    { route: "primary", provider: "other", code: "unsupported_provider_package" },
+    { route: "fallback", provider: "openai", code: "selected", model: "gpt-6.1-sol", format: "siwc", capability: "native_default" },
+  ] })
   await assert.rejects(resolveResearchAuth(host, { fallback: false }, request), /Responses-compatible package/)
+})
+
+test("concrete provider options are strict even when an authenticated fallback and key opt-in exist", async () => {
+  const host = mockHost({ providers: { openai: provider("openai") }, models: modelInventory,
+    connection: envKey, credential: key() })
+  const options = { provider: "missing", fallback: "openai", allowApiKeyFallback: true }
+  await assert.rejects(resolveResearchAuth(host, options, request), error => {
+    assert.deepEqual(error.routing, { mode: "pinned", attempts: [
+      { route: "primary", provider: "missing", code: "provider_unavailable" },
+    ] })
+    return true
+  })
+  assert.deepEqual(host.calls, [["provider", "missing"]])
 })
 
 test("does not fall back after host errors or a failed active credential", async () => {
   const providers = { openai: provider("openai"), gateway: provider("gateway", { package: COMPATIBLE, settings: { baseURL: GATEWAY } }) }
   const models = [...modelInventory, model("gateway", "gpt-6.1-sol")]
-  const authError = new Error("fake refresh failed")
-  for (const [opts, failure] of [
-    [{ credential: () => { throw authError } }, error => error === authError],
-    [{ credential: undefined }, /Could not resolve/],
-    [{ connection: { ...envKey, status: { status: "needs_auth" } } }, /needs authentication/],
-    [{ connection: undefined }, /No usable credential/],
-    [{ configuredSession: () => { throw authError } }, error => error === authError],
+  const sensitive = "fake-key-from-host-error"
+  const authError = new Error(`fake refresh failed with ${sensitive}`)
+  for (const [opts, code] of [
+    [{ credential: () => { throw authError } }, "credential_resolution_failed"],
+    [{ credential: undefined }, "credential_resolution_failed"],
+    [{ connection: { ...envKey, status: { status: "needs_auth" } } }, "needs_auth"],
+    [{ connection: () => { throw authError } }, "connection_lookup_failed"],
+    [{ connection: undefined }, "missing_credential"],
+    [{ configuredSession: () => { throw authError } }, "session_lookup_failed"],
   ]) {
     const host = mockHost({ selected: "gateway", providers, models, connection: envKey, ...opts })
-    await assert.rejects(resolveResearchAuth(host, { ...optionsForGateway, allowApiKeyFallback: true }, request), failure)
+    await assert.rejects(resolveResearchAuth(host, { ...optionsForGateway, allowApiKeyFallback: true }, request), error => {
+      assert.equal(error.code, code)
+      assert.equal(error.cause, undefined)
+      assert(!error.stack.includes(sensitive))
+      assert(!JSON.stringify(error).includes(sensitive))
+      return true
+    })
     assert(!host.calls.some(([call, id]) => call === "provider" && id === "openai"))
   }
-  const host = mockHost()
+  const host = mockHost({ providers: { openai: provider("openai") } })
+  host.model.list = async () => { throw authError }
+  await assert.rejects(resolveResearchAuth(host, optionsForGateway, request), { code: "model_lookup_failed" })
+
   host.provider.get = async () => { throw authError }
-  await assert.rejects(resolveResearchAuth(host, optionsForGateway, request), error => error === authError)
+  await assert.rejects(resolveResearchAuth(host, optionsForGateway, request), { code: "provider_lookup_failed" })
+  await assert.rejects(resolveProviderAuth(host, optionsForGateway, "openai"), { code: "provider_lookup_failed" })
 })
 
 test("compatible providers need a matching endpoint and Responses package, even with a qualified override", async () => {
   const gateway = provider("gateway", { package: CHAT, integrationID: "shared-gateway",
     settings: { baseURL: `${GATEWAY}/` }, headers: { "X-Tenant": "tenant-test" } })
   const host = mockHost({ selected: "other", providers: { gateway },
-    models: [model("gateway", "catalog-alias", { modelID: "vendor/hosted-search", package: COMPATIBLE })],
+    models: [model("gateway", "catalog-alias@latest", { modelID: "vendor/hosted-search", package: COMPATIBLE })],
     connection: { type: "credential", id: "cred_gateway", method: "key", label: "Test gateway" }, credential: key() })
-  const options = { ...optionsForGateway, models: { standard: "gateway/catalog-alias" }, fallback: false }
+  const options = { ...optionsForGateway, models: { standard: "gateway/catalog-alias@latest" }, fallback: false }
   const auth = await resolveResearchAuth(host, options, request)
   assert.equal(auth.provider, "gateway")
   assert.equal(auth.model, "vendor/hosted-search")
@@ -211,7 +252,7 @@ test("compatible providers need a matching endpoint and Responses package, even 
   gateway.settings.baseURL = "https://replacement.example/v1"
   await assert.rejects(resolveProviderAuth(host, options, "gateway"), /explicit compatibleProviders pin/)
   gateway.settings.baseURL = GATEWAY
-  const chatHost = mockHost({ providers: { gateway }, models: [model("gateway", "catalog-alias")], connection: envKey, credential: key() })
+  const chatHost = mockHost({ providers: { gateway }, models: [model("gateway", "catalog-alias@latest")], connection: envKey, credential: key() })
   await assert.rejects(resolveResearchAuth(chatHost, options, request), /no enabled compatible Responses model/)
 })
 
@@ -253,4 +294,128 @@ test("uses a known compatible alternative and ignores tools=true as proof of hos
   assert.equal((await resolveResearchAuth(host, {}, request)).model, "gpt-6-luna")
   await assert.rejects(resolveResearchAuth(host, { models: { standard: "gpt-6-sol" } }, request), /no enabled compatible Responses model/)
   assert.equal((await resolveResearchAuth(host, { models: { standard: "unverified-model" } }, request)).model, "unverified-model")
+})
+
+test("only a coded hosted search rejection changes selection for a later request", async () => {
+  const host = mockHost({ providers: { openai: provider("openai") }, models: modelInventory,
+    connection: oauth(), credential: access("chatgpt-token-sharing") })
+  const auth = await resolveResearchAuth(host, {}, request)
+  for (const evidence of [
+    {},
+    { completedSearch: false },
+    { statusCode: 400, providerError: { message: "Web search not supported" } },
+    { statusCode: 400, providerError: { code: "unsupported_value", param: "tools[0].type" } },
+    { statusCode: 400, providerError: { code: "unsupported_tool", param: "tools[0].filters" } },
+    { statusCode: 404, providerError: { code: "model_not_found" } },
+    ...[401, 403, 429, 500].map(statusCode => ({ statusCode, providerError: { code: "unsupported_web_search" } })),
+  ]) {
+    assert.equal(observeResearchCapability(auth, auth.model, evidence), undefined)
+  }
+  assert.equal((await resolveResearchAuth(host, {}, request)).model, "gpt-6.1-sol")
+  assert.equal(observeResearchCapability(auth, auth.model, searchRejected), "unsupported")
+  assert.equal((await resolveResearchAuth(host, {}, request)).model, "gpt-6-luna")
+  const storedAuth = await resolveProviderAuth(host, {}, "openai")
+  assert.throws(() => assertResearchCapability(storedAuth, auth.model), { code: "hosted_search_unsupported" })
+  assert.doesNotThrow(() => assertResearchCapability(storedAuth, "gpt-6-luna"))
+  await assert.rejects(resolveResearchAuth(host, { models: { standard: auth.model } }, request), {
+    code: "hosted_search_unsupported",
+  })
+
+  assert.equal(observeResearchCapability(auth, auth.model, searchCompleted), "supported")
+  assert.equal(observeResearchCapability(auth, auth.model, {}), undefined)
+  const confirmed = await resolveResearchAuth(host, {}, request)
+  assert.equal(confirmed.model, auth.model)
+  assert.equal(confirmed.routing.attempts[0].capability, "observed")
+})
+
+test("a cached rejected custom model only permits fallback on a separate auto request", async () => {
+  const gateway = provider("gateway", { package: COMPATIBLE, settings: { baseURL: GATEWAY } })
+  const host = mockHost({ selected: "gateway", providers: { gateway, openai: provider("openai") },
+    models: [...modelInventory, model("gateway", "gpt-6.1-sol")],
+    connection: id => id === "gateway" ? envKey : oauth(),
+    credential: connection => connection.type === "env" ? key() : access("chatgpt-token-sharing"),
+  })
+  const auth = await resolveResearchAuth(host, optionsForGateway, request)
+  assert.equal(auth.routing.attempts[0].capability, "configured")
+  assert.equal(observeResearchCapability(auth, auth.model, { providerError: { code: "web_search_not_supported" } }), "unsupported")
+  assert(!host.calls.some(([call, id]) => call === "provider" && id === "openai"))
+
+  const next = await resolveResearchAuth(host, optionsForGateway, request)
+  assert.deepEqual(next.routing.attempts, [
+    { route: "primary", provider: "gateway", code: "hosted_search_unsupported" },
+    { route: "fallback", provider: "openai", code: "selected", model: "gpt-6.1-sol", format: "siwc", capability: "native_default" },
+  ])
+  await assert.rejects(resolveResearchAuth(host, { ...optionsForGateway, provider: "gateway" }, request), {
+    code: "hosted_search_unsupported",
+  })
+  observeResearchCapability(auth, auth.model, searchCompleted)
+  await assert.rejects(resolveResearchAuth(host, { fallback: false }, request), { code: "untrusted_endpoint" })
+})
+
+test("capability evidence is isolated across hosts, key rotations, credentials, endpoints, headers, and wire models", async () => {
+  const options = { ...optionsForGateway, provider: "gateway", models: { standard: "search-model" } }
+  const providerInfo = provider("gateway", { package: COMPATIBLE, settings: { baseURL: GATEWAY }, headers: { "X-Tenant": "one" } })
+  const catalog = model("gateway", "search-model", { modelID: "vendor/model" })
+  let credential = key()
+  let connection = { type: "credential", id: "cred_one", method: "key" }
+  const fixture = { providers: { gateway: providerInfo }, models: [catalog], connection: () => connection, credential: () => credential }
+  const host = mockHost(fixture)
+  const first = await resolveResearchAuth(host, options, request)
+  observeResearchCapability(first, first.model, searchCompleted)
+  const capability = async (h = host, o = options) => (await resolveResearchAuth(h, o, request)).routing.attempts[0].capability
+  assert.equal(await capability(), "observed")
+  assert.equal(await capability(mockHost(fixture)), "configured")
+
+  credential = key("changed-key")
+  assert.equal(await capability(), "configured")
+  credential = key()
+  connection = { ...connection, id: "same-key-other-connection" }
+  assert.equal(await capability(), "configured")
+  connection = { ...connection, id: "cred_one" }
+  providerInfo.headers["X-Tenant"] = "two"
+  assert.equal(await capability(), "configured")
+  providerInfo.headers["X-Tenant"] = "one"
+  catalog.modelID = "vendor/another-model"
+  assert.equal(await capability(), "configured")
+  catalog.modelID = "vendor/model"
+  providerInfo.settings.baseURL = "https://replacement.example/v1"
+  const changed = { ...options, compatibleProviders: [{ provider: "gateway", baseURL: providerInfo.settings.baseURL }] }
+  assert.equal(await capability(host, changed), "configured")
+})
+
+test("OAuth refresh keeps evidence but a different account does not inherit it", async () => {
+  for (const methodID of ["chatgpt-browser", "chatgpt-token-sharing"]) {
+    let token = "fake-oauth-token"
+    let accountID = "account-a"
+    let accountField = "accountID"
+    const host = mockHost({ providers: { openai: provider("openai") }, models: modelInventory, connection: oauth(),
+      credential: () => access(methodID, token, { [accountField]: accountID }) })
+    const first = await resolveResearchAuth(host, {}, request)
+    observeResearchCapability(first, first.model, searchCompleted)
+    token = "fake-refreshed-token"
+    accountField = "accountId"
+    assert.equal((await resolveResearchAuth(host, {}, request)).routing.attempts[0].capability, "observed")
+    assert.equal((await resolveProviderAuth(host, {}, "openai")).scopeKey, first.scopeKey)
+    accountID = "account-b"
+    assert.equal((await resolveResearchAuth(host, {}, request)).routing.attempts[0].capability, "native_default")
+    assert.notEqual((await resolveProviderAuth(host, {}, "openai")).scopeKey, first.scopeKey)
+  }
+})
+
+test("capability observations expire after one hour and are bounded per host", async t => {
+  let now = 0
+  t.mock.method(Date, "now", () => now)
+  const host = mockHost({ providers: { openai: provider("openai") }, models: modelInventory, connection: envKey, credential: key() })
+  const first = await resolveResearchAuth(host, {}, request)
+  observeResearchCapability(first, first.model, searchRejected)
+  now = 3_600_000 - 1
+  assert.equal((await resolveResearchAuth(host, {}, request)).model, "gpt-6-luna")
+  now++
+  assert.equal((await resolveResearchAuth(host, {}, request)).model, first.model)
+
+  observeResearchCapability(first, first.model, searchCompleted)
+  for (let i = 0; i < 127; i++) observeResearchCapability(first, `wire-${i}`, searchCompleted)
+  assert.equal((await resolveResearchAuth(host, {}, request)).routing.attempts[0].capability, "observed")
+  observeResearchCapability(first, "wire-127", searchCompleted)
+  assert.equal((await resolveResearchAuth(host, {}, request)).routing.attempts[0].capability, "native_default")
 })

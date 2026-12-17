@@ -1,0 +1,75 @@
+{
+  "openCode": "2.6.0",
+  "arms": [
+    {
+      "id": "builtin-tavily",
+      "provider": "tavily",
+      "mode": "provider"
+    },
+    {
+      "id": "emilsvennesson",
+      "repo": "emilsvennesson/opencode-websearch",
+      "commit": "472d844bc8bf5733a4f3b3fa9a6913b7b8f7b1aa",
+      "package": "opencode-websearch",
+      "version": "0.7.1",
+      "integrity": "sha512-xDRiIfg7Kt/L2GW0CJ76sa7FdZW83VmF/d5/evS3EaYb8DL1Ug5FhlancWfmgAsUIoXeEvPO4HfmRL+IyxG2aA==",
+      "pluginID": "opencode-websearch",
+      "provider": "native",
+      "mode": "provider"
+    },
+    {
+      "id": "davidnepozitek",
+      "repo": "DavidNepozitek/opencode-chatgpt-websearch",
+      "commit": "35c6597f8ed1d619ea7e5c2dd92c413ba5e89bb1",
+      "package": "opencode-chatgpt-websearch",
+      "version": "1.1.2",
+      "integrity": "sha256-GIwkFFxxU4WZoRwSnbPNSK8VougsPT7cydM7OE5A758=",
+      "pluginID": "opencode.chatgpt-websearch",
+      "provider": "chatgpt",
+      "mode": "provider",
+      "oauth": true
+    },
+    {
+      "id": "gotenksin",
+      "repo": "gotenksIN/opencode-websearch-addons",
+      "commit": "4fbda0c076b584c882ada09c08d6dc5e21126c1b",
+      "package": "opencode-websearch-addons",
+      "version": "1.4.0",
+      "integrity": "sha512-/SlkSS0wZhZxAncNWszwsAGQEVxcRINl5OXtpgbY4/eLSnCUl2qTnVnX4pj31umy3xPsbuWLU6QZ3j9emkOWZQ==",
+      "pluginID": "opencode-websearch-addons",
+      "provider": "openai",
+      "mode": "provider"
+    },
+    {
+      "id": "petkiii",
+      "repo": "petkiii/opencode-openai-websearch",
+      "commit": "7ad0e757d129540bd15a3b21a71d8e43abb218bb",
+      "package": "opencode-openai-websearch",
+      "version": "0.1.0",
+      "integrity": "sha256-oPYV3ERMR7R5/H3XJ+PQeGS9dQywlzgHl4JASc3csxc=",
+      "pluginID": "opencode-openai-websearch",
+      "mode": "native"
+    },
+    {
+      "id": "mateusdcc",
+      "repo": "mateusdcc/codex-search-opencode",
+      "commit": "545cbf5ce6bde1491ed4291c5aa9177394d5fd13",
+      "package": "codex-search-opencode",
+      "version": "1.1.0",
+      "integrity": "sha256-grWNMNbnHnQvsxXgB5bZP/qbVMHG1MpqElHwoG2/K1U=",
+      "mode": "legacy"
+    },
+    {
+      "id": "ysm-dev",
+      "repo": "ysm-dev/opencode-codex-websearch",
+      "commit": "a70ed6fbcdc41affcc1f31d6d2275f1558af497c",
+      "package": "opencode-codex-websearch",
+      "version": "0.2.1",
+      "integrity": "sha512-nnLOPRxXEQ6wuppD3x3IJRWlTnYB+/x0rS9dqSHn2KeCdcI2u2l/LbFCsw5E8stIPYKRThFv/KUH7KqAQI4V/A==",
+      "pluginID": "opencode-codex-websearch",
+      "provider": "codex",
+      "mode": "provider",
+      "oauth": true
+    }
+  ]
+}

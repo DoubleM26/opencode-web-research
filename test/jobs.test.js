@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -60,6 +60,24 @@ test("continuation after reload replays saved items, stays on the same account/m
   assert.deepEqual(requests[1].body.tools[0].filters.allowed_domains, ["example.org"])
 })
 
+test("a cited page opened without a query saves a completed turn that accepts a follow-up", async t => {
+  const pageOutput = [items[0], {
+    ...items[1], action: { type: "open_page", url: citation },
+  }, items[2]]
+  const { jobs, requests } = await fixture(t, () => sse(event("response.completed", {
+    response: { status: "completed", output: pageOutput },
+  })))
+  const first = await jobs.start({ query: "Verify the details in example.org/docs" }, context, auth)
+  assert.equal(first.metadata.status, "completed")
+  assert.equal(first.metadata.searches, 0)
+  assert.match(first.content.warnings.join(" "), /without running a search query/)
+  const { job: parent } = await jobs.load(first.content.research_id, async () => auth)
+  const second = await jobs.start({ query: "Check which version it documents" }, context, auth, { parent })
+  assert.equal(second.content.status, "completed")
+  assert.equal(second.content.parent_research_id, parent.id)
+  assert.equal(requests.length, 2)
+})
+
 test("background status, wait and source listing share one POST and a waiter suppresses the notification", async t => {
   const { promise, resolve } = Promise.withResolvers()
   const { jobs, requests } = await fixture(t, () => promise)
@@ -113,6 +131,72 @@ test("an HTTP error terminates the run without exposing the body or retrying", a
   assert.equal(result.content.status, "failed")
   assert.equal(result.content.stop_reason, "http_429")
   assert.ok(!JSON.stringify(result).includes("PRIVATE UPSTREAM ERROR"))
+  assert.equal(requests.length, 1)
+})
+
+test("HTTP incompatibility retains diagnostic fields without exposing the provider message", async t => {
+  const body = { error: { type: "invalid_request_error", code: "unsupported_value", param: "tools[0].type",
+    message: "do not store the raw provider message" } }
+  const { jobs, requests } = await fixture(t, () => Response.json(body, { status: 400 }))
+  const { content } = await jobs.start({ query: "Diagnose compatibility" }, context, auth)
+  assert.equal(content.status, "failed")
+  assert.equal(content.stop_reason, "http_400")
+  assert.deepEqual(content.provider_error, { type: "invalid_request_error", code: "unsupported_value", param: "tools[0].type" })
+  assert.doesNotMatch(await readFile(jobs.path(content.research_id), "utf8"), /do not store/)
+  assert.equal(requests.length, 1)
+})
+
+test("HTTP and stream diagnostics never store reflected credentials", async t => {
+  const reflected = { code: "unsupported_value", type: "invalid_request_error", param: auth.apiKey }
+  const responses = [Response.json({ error: reflected }, { status: 400 }),
+    sse(event("response.failed", { response: { status: "failed", output: [], error: reflected } }))]
+  const { jobs } = await fixture(t, () => responses.shift())
+  for (let request = 0; request < 2; request++) {
+    const { content } = await jobs.start({ query: "Check reflected error" }, context, auth)
+    assert.deepEqual(content.provider_error, { code: "unsupported_value", type: "invalid_request_error" })
+    assert.doesNotMatch(await readFile(jobs.path(content.research_id), "utf8"), /do-not-store-this-token/)
+  }
+})
+
+test("an error body with no EOF cannot become capability evidence", async t => {
+  const body = new ReadableStream({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('{"error":{"code":"unsupported_value","param":"tools[0].type"}}'))
+  } })
+  const { jobs } = await fixture(t, () => new Response(body, { status: 400, headers: { "content-type": "application/json" } }))
+  const { content } = await jobs.start({ query: "Wait for diagnostic EOF" }, context, auth)
+  assert.equal(content.stop_reason, "http_400")
+  assert.equal(content.provider_error, undefined)
+})
+
+test("malformed output does not leave an unclosed job on disk", async t => {
+  const malformed = event("response.in_progress", { response: { status: "in_progress", output: [null] } })
+  const { jobs } = await fixture(t, () => sse(malformed))
+  const { content } = await jobs.start({ query: "Malformed output" }, context, auth)
+  assert.equal(content.status, "interrupted")
+  assert.equal(JSON.parse(await readFile(jobs.path(content.research_id), "utf8")).status, "interrupted")
+})
+
+test("malformed provider annotations interrupt the job without breaking status or sources", async t => {
+  const { jobs } = await fixture(t, () => Response.json({ status: "completed", output: [
+    { type: "message", content: [{ type: "output_text", text: "Malformed", annotations: {} }] },
+  ] }))
+  const { content } = await jobs.start({ query: "Malformed annotations" }, context, auth)
+  assert.equal(content.status, "interrupted")
+  const { job } = await jobs.load(content.research_id, async () => auth)
+  assert.equal((await jobs.control(job, { action: "status" }, context)).content.status, "interrupted")
+  assert.deepEqual((await jobs.control(job, { action: "sources" }, context)).content.sources, [])
+})
+
+test("a malformed SSE annotation index leaves earlier evidence readable without retrying", async t => {
+  const partial = event("response.output_item.done", { output_index: 0, item: items[1] })
+    + event("response.output_text.annotation.added", { item_id: "msg_1", annotation_index: "filter",
+      annotation: { type: "url_citation", url: "https://example.org/invalid" } })
+  const { jobs, requests } = await fixture(t, () => sse(partial))
+  const { content } = await jobs.start({ query: "Malformed annotation index" }, context, auth)
+  assert.equal(content.status, "interrupted")
+  const { job } = await jobs.load(content.research_id, async () => auth)
+  assert.equal((await jobs.control(job, { action: "status" }, context)).content.status, "interrupted")
+  assert.deepEqual((await jobs.control(job, { action: "sources" }, context)).content.sources.map(source => source.url), [citation])
   assert.equal(requests.length, 1)
 })
 
@@ -191,6 +275,76 @@ test("maintenance cannot publish a premature interruption while a background job
   assert.equal((await jobs.read(id)).status, "completed")
   assert.equal(notices.length, 1)
   assert.equal(notices[0].description, "Web research completed")
+})
+
+test("cancelling during the initial checkpoint waits for a saved terminal result without a POST", async t => {
+  const { jobs, requests } = await fixture(t)
+  const checkpoint = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const save = jobs.save.bind(jobs)
+  jobs.save = async job => {
+    await save(job)
+    if (job.status === "running") {
+      checkpoint.resolve(job)
+      await release.promise
+    }
+  }
+  const starting = jobs.start({ query: "Cancel at initialization", background: true }, context, auth)
+  const job = await checkpoint.promise
+  const cancellation = jobs.cancel(job, context)
+  release.resolve()
+  await starting
+  assert.equal((await cancellation).content.status, "cancelled")
+  assert.equal(JSON.parse(await readFile(jobs.path(job.id), "utf8")).status, "cancelled")
+  assert.equal(requests.length, 0)
+})
+
+test("an aborted waiter does not silence a detached completion during its terminal save", async t => {
+  const { promise, resolve } = Promise.withResolvers()
+  const { jobs } = await fixture(t, () => promise)
+  const save = jobs.save.bind(jobs)
+  const checkpoint = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const notified = Promise.withResolvers()
+  jobs.save = async job => {
+    if (job.endedAt && !job.notified) {
+      checkpoint.resolve()
+      await release.promise
+    }
+    await save(job)
+  }
+  jobs.hosts.set(context.location, { session: { synthetic: async notice => notified.resolve(notice) } })
+  const started = await jobs.start({ query: "Wait cancellation", background: true }, context, auth)
+  const job = await jobs.read(started.content.research_id)
+  const waiter = new AbortController()
+  const waiting = jobs.wait(job, { ...context, signal: waiter.signal })
+  resolve(sse(completed))
+  await checkpoint.promise
+  waiter.abort()
+  await assert.rejects(waiting, { name: "AbortError" })
+  release.resolve()
+  assert.equal((await notified.promise).description, "Web research completed")
+  await jobs.notifying.get(job.id)
+})
+
+test("a dead worker leaves saved evidence accessible until retention expires", async t => {
+  const { jobs, root, requests } = await fixture(t)
+  const completed = await jobs.start({ query: "Research before a restart" }, context, auth, { retentionDays: 1 })
+  const id = completed.content.research_id
+  const saved = JSON.parse(await readFile(jobs.path(id), "utf8"))
+  const { final, ...state } = saved.state
+  const orphan = { ...saved, state, status: "running", workerPID: -1, endedAt: undefined }
+  await writeFile(jobs.path(id), JSON.stringify(orphan))
+  const restarted = new ResearchService({ root })
+  const { job } = await restarted.load(id, async () => auth)
+  assert.equal(job.status, "interrupted")
+  assert.equal(job.stopReason, "worker_unavailable")
+  assert.equal((await restarted.control(job, { action: "sources" }, context)).content.sources[0].url, citation)
+  await writeFile(jobs.path(id), JSON.stringify({ ...orphan, createdAt: Date.now() - 2 * 86_400_000 }))
+  await assert.rejects(restarted.readCurrent(id), /not found or expired/)
+  await restarted.maintain(context.location)
+  await assert.rejects(restarted.read(id), /not found or expired/)
+  assert.equal(requests.length, 1)
 })
 
 test("exporting saved research checks edit permission before writing a separate Markdown file", async t => {

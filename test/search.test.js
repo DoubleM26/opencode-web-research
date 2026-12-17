@@ -145,11 +145,57 @@ test("compact views retain every citation, warnings and source count; full views
 })
 
 test("a link crossing the compact answer bound stays intact", () => {
-  const text = "X".repeat(3_984) + " [official source](https://example.org/a_(balanced))"
   const request = searchRequest({ ...args, depth: "quick" })
+  const text = "X".repeat(request.preset.answerLimit - 16) + " [official source](https://example.org/a_(balanced))"
   assert.equal(searchResult(final(text), request).answer, text)
   const reference = `Read [the source][ref].\n\n${"X".repeat(8_000)}\n\n[ref]: https://example.org/a`
   assert.equal(searchResult(final(reference), request).answer, "Read [the source][ref].\n\n[ref]: https://example.org/a")
+})
+
+test("a cited page explicitly requested by name can be verified without a search query", () => {
+  const result = final("Answer from the official page.", [citation("https://example.org/guide.html#proof")])
+  result.output[0].action = { type: "open_page", url: "https://example.org/guide.html" }
+  const request = searchRequest({ ...args, query: "Verify the result in (example.org/guide.html)." })
+  const report = searchResult(result, request)
+  assert.equal(report.status, "completed")
+  assert.ok(report.warnings.some(warning => warning.includes("without running a search query")))
+  assert.equal(searchResult(result, searchRequest({ ...args, query: "Read example.org/another.html." })).status, "incomplete")
+  result.output[1].content[0].annotations[0].url = "https://elsewhere.example.org/guide.html"
+  assert.equal(searchResult(result, request).status, "incomplete")
+})
+
+test("page-only research verifies each requested URL, including roots and balanced paths", () => {
+  const root = "https://example.org/"
+  const guide = "https://example.org/Guide_(API)"
+  const query = `Compare <${root}> with [the guide](${guide}).`
+  const result = final("Answer from the official pages.", [citation(root), citation(guide)])
+  result.output[0].action = { type: "open_page", url: root }
+  const request = searchRequest({ ...args, query })
+  assert.equal(searchResult(result, request).status, "incomplete")
+  result.output.push({ type: "web_search_call", status: "completed", action: { type: "open_page", url: guide } })
+  assert.equal(searchResult(result, request).status, "completed")
+  assert.equal(searchResult(result, searchRequest({ ...args, query: "Read example.org and Guide_(API)" })).status, "incomplete")
+})
+
+test("page-only research distinguishes explicitly requested schemes and hosts", () => {
+  const canonical = "https://example.org/a"
+  for (const other of ["http://example.org/a", "https://www.example.org/a"]) {
+    const result = final("Answer from the official pages.", [citation(canonical)])
+    result.output[0].action = { type: "open_page", url: canonical }
+    const request = searchRequest({ ...args, query: `Compare ${canonical} with ${other}.` })
+    const followUp = { ...request, followUp: true, body: { ...request.body, input: [
+      { role: "user", content: "What is documented at https://example.org/earlier?" },
+      { role: "user", content: request.body.input },
+    ] } }
+    assert.equal(searchResult(result, request).status, "incomplete")
+    assert.equal(searchResult(result, followUp).status, "incomplete")
+    result.output.push({ type: "web_search_call", status: "completed", action: { type: "open_page", url: other } })
+    assert.equal(searchResult(result, request).status, "incomplete")
+    assert.equal(searchResult(result, followUp).status, "incomplete")
+    result.output[1].content[0].annotations.push(citation(other))
+    assert.equal(searchResult(result, request).status, "completed")
+    assert.equal(searchResult(result, followUp).status, "completed")
+  }
 })
 
 test("SSE handles split CRLF, EOF tail, heartbeat cursor and duplicate replay", async () => {

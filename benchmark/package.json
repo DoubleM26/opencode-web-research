@@ -1,0 +1,6 @@
+{
+  "name": "opencode-web-research-benchmark",
+  "private": true,
+  "type": "module",
+  "exports": "./host.mjs"
+}

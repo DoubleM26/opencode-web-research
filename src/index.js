@@ -38,7 +38,7 @@ export default Plugin.define({
           source: { type: "tool", messageID: call.messageID, id: call.id } }),
       }
       if (action && input.action === "cancel") {
-        const job = await service.read(input.research_id)
+        const job = await service.readCurrent(input.research_id)
         if (job.sessionID === context.sessionID && job.location === context.location) {
           const result = await service.cancel(job, context)
           return { content: JSON.stringify(result.content), metadata: result.metadata }
@@ -47,14 +47,16 @@ export default Plugin.define({
       const found = input.research_id && await service.load(input.research_id,
         providerID => resolveProviderAuth(host, options, providerID))
       let result
+      let routing
       if (action) {
         result = await service.control(found.job, input, context)
       } else {
         const depth = input.depth || found?.job.request.depth || options.depth || "standard"
         const auth = found?.auth || await resolveResearchAuth(host, options, { sessionID: call.sessionID, depth })
+        routing = auth.routing
         result = await service.start({ ...input, depth }, context, auth, { parent: found?.job, retentionDays })
       }
-      return { content: JSON.stringify(result.content), metadata: result.metadata }
+      return { content: JSON.stringify(result.content), metadata: routing ? { ...result.metadata, routing } : result.metadata }
     }
 
     try {

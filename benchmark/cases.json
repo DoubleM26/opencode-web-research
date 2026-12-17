@@ -1,6 +1,7 @@
 [
   {
     "id": "sqlite-foreign-keys",
+    "category": "fact",
     "depth": "quick",
     "query": "In SQLite 3.46.0, is foreign-key enforcement enabled by default on every connection, and which SQL statement enables it? Cite the official SQLite docs.",
     "checks": ["Disabled by default in a standard build; compile-time defaults may differ", "PRAGMA foreign_keys = ON", "Per connection"],
@@ -8,52 +9,846 @@
   },
   {
     "id": "git-force-lease",
+    "category": "fact",
     "depth": "quick",
     "query": "According to the Git 2.47.0 manual, what does git push --force-with-lease=<refname>:<expect> check? Give the official reference.",
     "checks": ["Requires the remote ref's current value to equal the explicitly expected value", "An empty expectation requires the remote ref not to exist"],
     "reference": "https://git-scm.com/docs/git-push/2.47.0"
   },
   {
-    "id": "python-timeout-error",
-    "depth": "standard",
-    "query": "Explain why Python 3.12 code using asyncio.timeout() cannot catch its converted TimeoutError inside the async with block. Check how the official docs describe wait_for() as well, with sources.",
-    "checks": ["Context manager converts CancelledError into TimeoutError on exit", "Catch outside the context", "wait_for cancels the awaited task on timeout unless shielded and waits for cancellation"],
-    "reference": "https://docs.python.org/3.12/library/asyncio-task.html#timeouts"
-  },
-  {
-    "id": "typescript-verbatim-module-syntax",
-    "depth": "standard",
-    "query": "An import meant only for a TypeScript interface remains in emitted JavaScript with TypeScript 5.0 and verbatimModuleSyntax. What syntax fixes it? Explain the difference between import type and an inline type specifier in a named import that otherwise has no values.",
-    "checks": ["Unmarked imports are preserved", "import type can be erased entirely", "An inline-only named type import can emit an empty import, retaining module side effects"],
-    "reference": "https://www.typescriptlang.org/tsconfig/verbatimModuleSyntax.html"
-  },
-  {
-    "id": "etag-preconditions",
-    "depth": "deep",
-    "query": "Use RFC 9110 and one authoritative implementation reference to compare If-Match and If-None-Match. Explain safe conditional GET and preventing an update from overwriting a concurrent write. Reconcile weak and strong comparators and the relevant status codes.",
-    "checks": ["If-Match uses strong comparison, and a failed precondition normally returns 412", "If-None-Match uses weak comparison; failed conditions return 304 for GET/HEAD, 412 otherwise", "Concrete examples for both use cases", "Cites RFC 9110 and a relevant implementation reference"],
-    "reference": "https://www.rfc-editor.org/rfc/rfc9110.html#name-preconditions"
-  },
-  {
-    "id": "postgres-repeatable-read",
-    "depth": "deep",
-    "query": "PostgreSQL 16 says its Repeatable Read prevents phantom reads, while an SQL isolation table may say they are possible. Reconcile the statements using official sources and explain one example of an anomaly Serializable would reject that Repeatable Read may allow.",
-    "checks": ["The SQL table describes minimum guarantees, PostgreSQL implements stronger snapshot isolation", "No phantom reads in PostgreSQL Repeatable Read", "Serialization anomaly such as write skew remains possible", "Application must be prepared to retry serialization failures"],
-    "reference": "https://www.postgresql.org/docs/16/transaction-iso.html"
-  },
-  {
     "id": "sqlite-wal",
+    "category": "fact",
     "depth": "standard",
     "query": "In SQLite WAL mode, can readers run concurrently with a writer, can two writers write at once, and does it work with clients on different hosts over a network filesystem? Use official documentation.",
     "checks": ["Readers and writer can overlap in WAL", "One writer at a time", "Participants must be on the same host; shared memory requirement"],
     "reference": "https://sqlite.org/wal.html"
   },
   {
+    "id": "uuid-v7-timestamp",
+    "category": "fact",
+    "depth": "quick",
+    "query": "Which part of a UUIDv7 encodes time, and in what units and epoch? Are leap seconds included? Cite the defining RFC.",
+    "checks": ["Most significant 48 bits", "Unix timestamp in milliseconds since 1970-01-01T00:00:00Z", "Leap seconds are excluded"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7"
+  },
+  {
+    "id": "http-429-retry-after",
+    "category": "fact",
+    "depth": "quick",
+    "query": "What does HTTP 429 mean, is Retry-After required for it, and what two value formats can that header use? Cite the relevant RFCs.",
+    "checks": ["429 means the user sent too many requests in a given amount of time", "Retry-After is optional for 429", "The value is an HTTP-date or a non-negative decimal integer number of seconds"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc6585.html#section-4",
+    "additionalReferences": ["https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3"]
+  },
+  {
+    "id": "posix-pipe-eof",
+    "category": "fact",
+    "depth": "quick",
+    "query": "Under POSIX.1-2024, an empty pipe is read with a blocking read() call. What happens if a process still holds its write end open, and what changes after all write ends are closed? Cite POSIX.",
+    "checks": ["With any writer open, read() blocks until data arrives or all write ends close", "With no writer open and no buffered data, read() returns 0 to indicate EOF"],
+    "reference": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/read.html"
+  },
+  {
+    "id": "css-reduced-motion",
+    "category": "fact",
+    "depth": "quick",
+    "query": "What CSS media query detects a user preference for reduced motion, and what does the other defined value mean? Would the query match the other value if you omitted the value altogether? Cite the CSS specification.",
+    "checks": ["@media (prefers-reduced-motion: reduce)", "no-preference means the user has expressed no preference", "The bare (prefers-reduced-motion) query is true for reduce and false for no-preference"],
+    "reference": "https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion"
+  },
+  {
+    "id": "csv-double-quote-escaping",
+    "category": "fact",
+    "depth": "quick",
+    "query": "How does RFC 4180 represent a CSV field containing a literal double quote and a comma? Give the CSV encoding of the single field He said \"hi\", then left and cite the RFC.",
+    "checks": ["Wrap the entire field in double quotes", "Escape each internal double quote by doubling it", "The field is encoded as \"He said \"\"hi\"\", then left\""],
+    "reference": "https://www.rfc-editor.org/rfc/rfc4180.html#section-2"
+  },
+  {
+    "id": "dns-zero-ttl",
+    "category": "fact",
+    "depth": "quick",
+    "query": "According to RFC 1035, what does a DNS resource record's TTL measure, and what is the special meaning of TTL 0? Cite the relevant section.",
+    "checks": ["TTL specifies how long the resource record may be cached", "The unit is seconds", "TTL 0 limits use to the current transaction and the record should not be cached"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc1035.html#section-3.2.1"
+  },
+  {
+    "id": "gnu-tar-list-archive",
+    "category": "fact",
+    "depth": "quick",
+    "query": "Which invocation of GNU tar 1.35 lists the contents of archive.tar without extracting them, and how do you also display sizes and timestamps? Cite the GNU manual.",
+    "checks": ["tar -tf archive.tar or equivalent --list --file syntax", "Add -v or --verbose for the long listing", "The operation lists archive members without extracting them"],
+    "reference": "https://www.gnu.org/software/tar/manual/html_node/list.html"
+  },
+  {
+    "id": "redis-ttl-sentinels",
+    "category": "fact",
+    "depth": "quick",
+    "query": "In Redis 7, what do TTL results -1 and -2 mean, and what is the unit of a non-negative result? Cite the Redis command docs.",
+    "checks": ["-1 means the key exists but has no expiration", "-2 means the key does not exist", "A non-negative TTL is measured in seconds"],
+    "reference": "https://redis.io/docs/latest/commands/ttl/"
+  },
+  {
+    "id": "html-button-default-action",
+    "category": "fact",
+    "depth": "quick",
+    "query": "An ordinary <button> is placed in a form with no type or command attributes. What is its default action, what state does the HTML standard assign to an omitted type, and what attribute makes it a non-submit button? Cite the standard.",
+    "checks": ["The default ordinary form button is a submit button", "type=button avoids submission", "The missing-value default is the Auto state in the current HTML standard"],
+    "reference": "https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element"
+  },
+  {
+    "id": "s3-list-objects-v2-page-size",
+    "category": "fact",
+    "depth": "quick",
+    "query": "For Amazon S3 ListObjectsV2 on a general-purpose bucket, how many keys can one response return by default, how can you request a smaller limit, and which response field indicates another page? Cite the API reference.",
+    "checks": ["Up to 1,000 keys by default", "MaxKeys can set a lower maximum; it is max-keys in the REST query string", "IsTruncated=true indicates more results"],
+    "reference": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html"
+  },
+  {
+    "id": "unicode-utf8-bom",
+    "category": "fact",
+    "depth": "quick",
+    "query": "What Unicode code point and byte sequence make up the UTF-8 BOM, and is the mark needed for byte-order detection in UTF-8? Cite the Unicode Consortium.",
+    "checks": ["The UTF-8 byte sequence is EF BB BF", "UTF-8 has no byte-order ambiguity; the mark can serve as an encoding signature", "The mark corresponds to U+FEFF"],
+    "reference": "https://www.unicode.org/faq/utf_bom.html"
+  },
+  {
+    "id": "dockerfile-specific-ignore",
+    "category": "fact",
+    "depth": "quick",
+    "query": "When using Docker BuildKit with a root .dockerignore and a selected docker/build.Dockerfile, what name and location should its Dockerfile-specific ignore file have, and which ignore file takes precedence? Cite Docker's docs.",
+    "checks": ["Use docker/build.Dockerfile.dockerignore", "Place it next to the Dockerfile", "The Dockerfile-specific ignore file takes precedence over the root .dockerignore"],
+    "reference": "https://docs.docker.com/build/concepts/context/#filename-and-location"
+  },
+  {
+    "id": "prometheus-counter-reset",
+    "category": "fact",
+    "depth": "quick",
+    "query": "Can a Prometheus counter decrease during normal operation, and can a series representing currently running jobs be a counter? Cite the metric type docs.",
+    "checks": ["A counter is monotonically increasing except for resets to zero", "A process restart is a standard example of a reset", "Currently running jobs can go up and down, so use a gauge"],
+    "reference": "https://prometheus.io/docs/concepts/metric_types/"
+  },
+  {
+    "id": "make-order-only-prerequisites",
+    "category": "fact",
+    "depth": "quick",
+    "query": "In GNU Make 4.4, what syntax makes the build/ directory an order-only prerequisite of build/main.o, and will an updated directory timestamp alone cause the object file to be rebuilt? Cite the manual.",
+    "checks": ["Declare build/ after a pipe on the prerequisite list, such as build/main.o: main.c | build/", "Make still updates the directory prerequisite before the target", "A newer directory timestamp alone does not make the target out of date"],
+    "reference": "https://www.gnu.org/software/make/manual/html_node/Prerequisite-Types.html"
+  },
+  {
+    "id": "yaml-core-null-scalar",
+    "category": "fact",
+    "depth": "quick",
+    "query": "Under the YAML 1.2.2 Core schema, do the plain values null and ~ resolve to the same tag, and how does double-quoted \"null\" differ? Cite the specification.",
+    "checks": ["Plain null resolves to the null tag", "Plain ~ also resolves to the null tag", "Double-quoted \"null\" is a string in the absence of an explicit tag"],
+    "reference": "https://yaml.org/spec/1.2.2/#1032-tag-resolution"
+  },
+  {
+    "id": "http-byte-range-offsets",
+    "category": "fact",
+    "depth": "quick",
+    "query": "Under RFC 9110, what byte offsets does Range: bytes=0-499 request, and what status is used if a server honors that single range for a longer representation? Cite the RFC.",
+    "checks": ["The first 500 bytes are requested", "Offsets start at zero and the endpoints are inclusive", "A successful partial response is 206 Partial Content"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc9110.html#section-14.1.2",
+    "additionalReferences": ["https://www.rfc-editor.org/rfc/rfc9110.html#section-14.2"]
+  },
+  {
+    "id": "bash-pipefail-status",
+    "category": "fact",
+    "depth": "quick",
+    "query": "In Bash, a three-stage foreground pipeline exits with individual statuses 3, 7 and 0, in that order. What is the pipeline's exit status with and without set -o pipefail, and what rule gives each result? Cite the Bash manual.",
+    "checks": ["Without pipefail, the last command's status is 0", "With pipefail, the pipeline status is 7", "With pipefail the rule is rightmost nonzero status, or 0 if all commands succeed"],
+    "reference": "https://www.gnu.org/software/bash/manual/html_node/Pipelines.html"
+  },
+  {
+    "id": "node-22-require-esm",
+    "category": "current",
+    "depth": "standard",
+    "query": "In Node.js v22.13.0, when can CommonJS require() load a .mjs module, and does the caller need the old experimental flag or get an experimental warning by default? Cite the versioned Node.js docs.",
+    "checks": ["A .mjs file can be loaded this way if the module graph is fully synchronous, with no top-level await", "No --experimental-require-module flag is required in v22.13.0", "No experimental warning is emitted by default in v22.13.0"],
+    "reference": "https://nodejs.org/download/release/v22.13.0/docs/api/modules.html#loading-ecmascript-modules-using-require"
+  },
+  {
+    "id": "python-313-copy-replace",
+    "category": "current",
+    "depth": "standard",
+    "query": "In Python 3.13, which standard-library function creates a same-type record with specified fields replaced, without modifying the original? Which record types does the function support? Cite the 3.13 library reference.",
+    "checks": ["copy.replace(obj, **changes), introduced in 3.13", "Returns a new object of the same type with the given field changes", "Supports namedtuples, dataclasses, and other classes implementing __replace__"],
+    "reference": "https://docs.python.org/3.13/library/copy.html#copy.replace"
+  },
+  {
+    "id": "npm-11-run-workspace",
+    "category": "current",
+    "depth": "standard",
+    "query": "Using npm CLI v11 from a monorepo root, how do you run the lint script only in packages/editor? How would you run lint across all workspaces while skipping packages without that script, and would a defined lint script still signal failure? Cite npm's v11 docs.",
+    "checks": ["npm run lint --workspace=packages/editor (or equivalent -w syntax)", "npm run lint --workspaces --if-present for all workspaces", "--if-present skips a missing script but does not suppress a script's own failure"],
+    "reference": "https://docs.npmjs.com/cli/v11/commands/npm-run/"
+  },
+  {
+    "id": "postgres-17-json-table",
+    "category": "current",
+    "depth": "standard",
+    "query": "Using PostgreSQL 17, which SQL/JSON construct in FROM turns a JSON array into rows with typed columns? Show a minimal use for extracting an integer id from each element and returning its 1-based position. Cite the v17 manual.",
+    "checks": ["Uses JSON_TABLE in FROM with a row path such as '$[*]'", "Uses a typed column such as id integer PATH '$.id' inside COLUMNS", "Uses a COLUMNS entry such as pos FOR ORDINALITY for 1-based row numbering"],
+    "reference": "https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-SQLJSON-TABLE"
+  },
+  {
+    "id": "kubernetes-133-job-per-index-backoff",
+    "category": "current",
+    "depth": "standard",
+    "query": "Which Kubernetes 1.33 stable Job field limits retries independently for each completion index? Give the required completion mode and Pod restart policy, and cite the official Job docs.",
+    "checks": [".spec.backoffLimitPerIndex is stable in Kubernetes 1.33", "Set .spec.completionMode to Indexed", "Set .spec.template.spec.restartPolicy to Never"],
+    "reference": "https://kubernetes.io/docs/concepts/workloads/controllers/job/#backoff-limit-per-index"
+  },
+  {
+    "id": "go-124-module-tools",
+    "category": "current",
+    "depth": "standard",
+    "query": "With Go 1.24, how do you add golang.org/x/tools/cmd/stringer@v0.30.0 as a project tool dependency and run it by its short name? Identify the new go.mod directive and cite Go's official references.",
+    "checks": ["Use go get -tool golang.org/x/tools/cmd/stringer@v0.30.0", "The tool directive in go.mod lists the tool package; module dependencies select its version", "Use go tool stringer to invoke the tool"],
+    "reference": "https://go.dev/doc/go1.24#go-command",
+    "additionalReferences": ["https://go.dev/doc/modules/managing-dependencies#tools"]
+  },
+  {
+    "id": "rust-2024-if-let-temporary-drop",
+    "category": "current",
+    "depth": "standard",
+    "query": "In Rust 1.85, when is a temporary in an if let scrutinee dropped if the pattern does not match and there is an else branch? Compare the 2024 and 2021 editions and say whether a compiler upgrade alone changes this behavior. Cite the Rust Edition Guide.",
+    "checks": ["In edition 2024, the scrutinee temporary is dropped before entering else on mismatch", "In edition 2021, it lives through the else branch until the end of the if let expression", "This is an edition change; upgrading the compiler alone does not select edition 2024"],
+    "reference": "https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html"
+  },
+  {
+    "id": "ruby-34-block-it",
+    "category": "current",
+    "depth": "standard",
+    "query": "Show how to double the elements of [1, 2, 3] with map using Ruby 3.4's new implicit block argument. Can you use it in a block that already declares parameters or alongside numbered parameters? Cite Ruby's 3.4 documentation.",
+    "checks": ["it refers to the implicit first block argument", "[1, 2, 3].map { it * 2 } is a working example", "The special implicit meaning is available only without declared block parameters; it also cannot be combined with numbered parameters"],
+    "reference": "https://docs.ruby-lang.org/en/3.4/Proc.html"
+  },
+  {
+    "id": "java-21-virtual-thread-api",
+    "category": "current",
+    "depth": "standard",
+    "query": "In Java 21, are virtual threads a preview feature? Give one standard API that starts a virtual thread for a Runnable and the API that creates an executor starting one virtual thread per task. Cite OpenJDK's JEP or Java 21 API docs.",
+    "checks": ["Virtual threads are finalized in Java 21, not preview", "Thread.startVirtualThread(runnable) or Thread.ofVirtual().start(runnable)", "Executors.newVirtualThreadPerTaskExecutor()"],
+    "reference": "https://openjdk.org/jeps/444"
+  },
+  {
+    "id": "react-19-use-action-state",
+    "category": "current",
+    "depth": "standard",
+    "query": "In React 19, what does useActionState return, which returned value is assigned to the form's action, and what arguments does the wrapped action receive on submission? Cite React's documentation.",
+    "checks": ["Returns a three-element tuple of current state, dispatch/action function, and isPending", "Put the returned action function on form action when using it for submissions", "The wrapped action receives previous state first and FormData second on normal form submission"],
+    "reference": "https://react.dev/reference/react/useActionState"
+  },
+  {
+    "id": "next-15-async-cookies",
+    "category": "current",
+    "depth": "standard",
+    "query": "When upgrading a Next.js 14 App Router Server Component that reads cookies to Next.js 15, what changed about cookies(), what is the recommended new call, and why might the old synchronous code still appear to work? Cite the official version 15 upgrade guide.",
+    "checks": ["cookies from next/headers became asynchronous in Next.js 15", "Use await cookies() inside an async Server Component", "Next.js 15 temporarily supports synchronous access for compatibility; it is not the recommended long-term API"],
+    "reference": "https://nextjs.org/docs/app/guides/upgrading/version-15#cookies"
+  },
+  {
+    "id": "django-51-querystring-tag",
+    "category": "current",
+    "depth": "standard",
+    "query": "In a Django 5.1 template, how do you set page=2 in a link while retaining other values from the current request's query string? Name the tag and the context prerequisite for using request.GET implicitly. Cite the v5.1 docs.",
+    "checks": ["Use {% querystring page=2 %}", "By default the tag copies request.GET and adjusts the chosen key", "Enable django.template.context_processors.request so the request is available to the template for the implicit request.GET"],
+    "reference": "https://docs.djangoproject.com/en/5.1/ref/templates/builtins/#querystring"
+  },
+  {
+    "id": "vite-6-environment-api",
+    "category": "current",
+    "depth": "standard",
+    "query": "At the Vite 6 release, what problem was the Environment API introduced to address, what was its stability status, and which audience was expected to use it first? Cite Vite's release announcement.",
+    "checks": ["Supports representing different execution environments or runtimes beyond the fixed client/SSR split", "The Environment API was experimental at the Vite 6 release", "Vite named framework authors as the target audience; ordinary applications did not have to adopt it to upgrade"],
+    "reference": "https://vite.dev/blog/announcing-vite6.html"
+  },
+  {
+    "id": "github-rest-api-version-header",
+    "category": "current",
+    "depth": "standard",
+    "query": "For a GitHub.com REST request targeting API version 2022-11-28, which header pins that date, and what response does GitHub document for a requested version that is no longer supported? Cite GitHub's REST versioning docs.",
+    "checks": ["X-GitHub-Api-Version: 2022-11-28 explicitly selects the version", "A version that is no longer supported yields 410 Gone"],
+    "reference": "https://docs.github.com/en/rest/about-the-rest-api/api-versions"
+  },
+  {
+    "id": "terraform-110-ephemeral-inputs",
+    "category": "current",
+    "depth": "standard",
+    "query": "Starting in Terraform 1.10, how can a module input be declared ephemeral, what does that keep out of plan and state files, and can the input be used in an arbitrarily persisted resource argument? Cite HashiCorp's docs.",
+    "checks": ["Set ephemeral = true inside the variable block", "The ephemeral value is available during operations but omitted from Terraform plan and state files", "Ephemeral inputs can only be referenced in supported ephemeral contexts, not ordinary persisted resource arguments"],
+    "reference": "https://developer.hashicorp.com/terraform/language/block/variable#ephemeral"
+  },
+  {
+    "id": "cmake-328-cxx-module-file-set",
+    "category": "current",
+    "depth": "standard",
+    "query": "In CMake 3.28, how do you give a library target a C++ module interface file using target_sources(), and which scope is disallowed for an ordinary, non-imported target's CXX_MODULES file set? Cite the 3.28 command docs.",
+    "checks": ["Uses a FILE_SET of type CXX_MODULES, for example target_sources(lib PRIVATE FILE_SET CXX_MODULES FILES lib.cppm)", "The file set is supplied with target_sources() on the library target", "INTERFACE scope is not allowed for CXX_MODULES except on IMPORTED targets"],
+    "reference": "https://cmake.org/cmake/help/v3.28/command/target_sources.html#file-sets"
+  },
+  {
+    "id": "jq-17-pick-object-fields",
+    "category": "current",
+    "depth": "standard",
+    "query": "Using jq 1.7's pick, write a filter that projects only the name and email fields of an object. What happens to a selected object field that is absent in the input? Cite the 1.7 manual.",
+    "checks": ["Uses pick(.name, .email)", "Returns an object with the selected paths", "An absent selected object field is present with null as its value"],
+    "reference": "https://jqlang.org/manual/v1.7/"
+  },
+  {
+    "id": "dotnet-9-linq-countby",
+    "category": "current",
+    "depth": "standard",
+    "query": "Which .NET 9 LINQ method counts occurrences grouped by a key without making you call GroupBy and then Count? What elements does the returned sequence contain, and how can string key comparison be customized? Cite the .NET 9 API reference.",
+    "checks": ["Enumerable.CountBy takes a key selector", "It returns a sequence of KeyValuePair<TKey, int> with each key and its count", "Pass an IEqualityComparer<TKey>, such as StringComparer.OrdinalIgnoreCase for case-insensitive string keys"],
+    "reference": "https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.countby?view=net-9.0"
+  },
+  {
+    "id": "swift-6-typed-throws",
+    "category": "current",
+    "depth": "standard",
+    "query": "In Swift 6, how does a function declare that it throws only a particular error enum, and what does a plain throws declaration mean by comparison? Cite the Swift Evolution proposal for typed throws.",
+    "checks": ["Uses throws(MyError) in the function declaration", "The thrown type conforms to Error", "Plain throws is equivalent to throws(any Error)"],
+    "reference": "https://github.com/swiftlang/swift-evolution/blob/main/proposals/0413-typed-throws.md"
+  },
+  {
+    "id": "compose-2320-override-sequence",
+    "category": "current",
+    "depth": "standard",
+    "query": "With Docker Compose v2.32.0, the base file publishes 8080:80 and the override file should publish only 8443:443. Show the tagged ports key that replaces the entire base list, and explain what happens without the tag. Cite Docker's docs.",
+    "checks": ["Use the !override YAML tag on the ports value, such as ports: !override ['8443:443']", "With the tag only 8443:443 is published", "Without the tag both mappings are retained because they have different unique keys"],
+    "reference": "https://docs.docker.com/reference/compose-file/merge/#replace-value"
+  },
+  {
+    "id": "python-timeout-error",
+    "category": "error",
+    "depth": "standard",
+    "query": "Explain why Python 3.12 code using asyncio.timeout() cannot catch its converted TimeoutError inside the async with block. Check how the official docs describe wait_for() as well, with sources.",
+    "checks": ["Context manager converts CancelledError into TimeoutError on exit", "Catch outside the context", "wait_for cancels the awaited task on timeout unless shielded and waits for cancellation"],
+    "reference": "https://docs.python.org/3.12/library/asyncio-task.html#timeouts",
+    "additionalReferences": ["https://docs.python.org/3.12/library/asyncio-task.html#asyncio.wait_for"]
+  },
+  {
+    "id": "typescript-verbatim-module-syntax",
+    "category": "error",
+    "depth": "standard",
+    "query": "An import meant only for a TypeScript interface remains in emitted JavaScript with TypeScript 5.0 and verbatimModuleSyntax. What syntax fixes it? Explain the difference between import type and an inline type specifier in a named import that otherwise has no values.",
+    "checks": ["Unmarked imports are preserved", "import type can be erased entirely", "An inline-only named type import can emit an empty import, retaining module side effects"],
+    "reference": "https://www.typescriptlang.org/tsconfig/verbatimModuleSyntax.html"
+  },
+  {
+    "id": "git-unrelated-histories",
+    "category": "error",
+    "depth": "standard",
+    "query": "Git 2.47 reports 'fatal: refusing to merge unrelated histories' when I intentionally combine two independently initialized repositories. What causes the refusal, and what one-time git merge option permits the merge? Cite the versioned manual.",
+    "checks": ["The two histories have no common ancestor", "Use git merge --allow-unrelated-histories for the deliberate merge", "The option overrides a default safeguard for this merge"],
+    "reference": "https://git-scm.com/docs/git-merge/2.47.0"
+  },
+  {
+    "id": "postgres-25p02-savepoint",
+    "category": "error",
+    "depth": "standard",
+    "query": "In PostgreSQL 16, a statement inside BEGIN fails and later statements report SQLSTATE 25P02. Explain the state and how to recover with or without a savepoint that existed before the failure. Cite the PostgreSQL 16 docs.",
+    "checks": ["25P02 is in_failed_sql_transaction; find the first statement error", "Without a usable prior savepoint, ROLLBACK ends the failed transaction before retrying", "ROLLBACK TO SAVEPOINT can restore the transaction to a preceding savepoint and let it continue"],
+    "reference": "https://www.postgresql.org/docs/16/errcodes-appendix.html",
+    "additionalReferences": ["https://www.postgresql.org/docs/16/sql-rollback-to.html", "https://www.postgresql.org/docs/16/tutorial-transactions.html"]
+  },
+  {
+    "id": "node-package-path-not-exported",
+    "category": "error",
+    "depth": "standard",
+    "query": "In Node.js v22.13.0, import 'widgets/lib/formatter.js' throws ERR_PACKAGE_PATH_NOT_EXPORTED even though the file is installed and the package declares exports. Diagnose the error and give the fixes for a package consumer and for the package author. Cite the Node.js docs.",
+    "checks": ["The exports map restricts public package subpaths; file existence is insufficient", "A consumer should import an entry point the package actually exports", "The author can expose an intentional public subpath in package.json exports"],
+    "reference": "https://nodejs.org/download/release/v22.13.0/docs/api/packages.html#subpath-exports",
+    "additionalReferences": ["https://nodejs.org/download/release/v22.13.0/docs/api/errors.html#err_package_path_not_exported"]
+  },
+  {
+    "id": "rust-e0382-moved-string",
+    "category": "error",
+    "depth": "standard",
+    "query": "Rust reports E0382 when a String is assigned to a second variable and the first variable is then printed. Explain what happened and show one fix that shares the original data and another that deliberately makes an independent copy. Cite the Rust error index.",
+    "checks": ["Assigning a String moves ownership, leaving the old binding unusable; String is not Copy", "Borrow with &original to use the same data without moving ownership", "Use original.clone() to create an independently owned String"],
+    "reference": "https://doc.rust-lang.org/error_codes/E0382.html"
+  },
+  {
+    "id": "kubernetes-image-pull-backoff",
+    "category": "error",
+    "depth": "standard",
+    "query": "A Kubernetes Pod stays in ImagePullBackOff after deploying a container with a misspelled public tag. What does the status mean, where can you inspect the detailed pull error, and what should be corrected? Cite Kubernetes documentation.",
+    "checks": ["The kubelet could not pull the image and retries with increasing backoff", "kubectl describe pod exposes pull failure details in Events", "Correct the image name or tag in the workload's Pod template and redeploy"],
+    "reference": "https://kubernetes.io/docs/concepts/containers/images/#imagepullbackoff",
+    "additionalReferences": ["https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/#example-debugging-pending-pods"]
+  },
+  {
+    "id": "docker-exec-shell-chain",
+    "category": "error",
+    "depth": "standard",
+    "query": "A running container has sh and printf, but docker exec worker 'printf hello && printf world' fails with an executable-not-found error. Why, and how should the command be passed so the chain runs inside the container? Cite the Docker CLI docs.",
+    "checks": ["docker exec expects an executable and arguments; the quoted chain is treated as the executable name", "&& requires a shell to interpret the chain", "Use docker exec worker sh -c 'printf hello && printf world' or equivalent, with the chain quoted for the host shell"],
+    "reference": "https://docs.docker.com/reference/cli/docker/container/exec/"
+  },
+  {
+    "id": "lambda-sqs-visibility-timeout-validation",
+    "category": "error",
+    "depth": "standard",
+    "query": "AWS rejects an SQS event source mapping because the Lambda function timeout is 40 seconds and the queue visibility timeout is 30 seconds. What is the validation rule, and what minimum visibility timeout does AWS recommend for this function with no batching window? Cite AWS docs.",
+    "checks": ["The Lambda function timeout must be at most the queue visibility timeout", "The 40-second function and 30-second visibility timeout fail validation", "AWS recommends at least six times the function timeout, so 240 seconds with no batching window"],
+    "reference": "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
+  },
+  {
+    "id": "java-arraylist-concurrent-modification",
+    "category": "error",
+    "depth": "standard",
+    "query": "Why can a single Java 21 thread get ConcurrentModificationException when it removes an element directly from an ArrayList during an enhanced for loop? Show one iterator-based correction and explain whether fail-fast detection is guaranteed. Cite Java 21 API docs.",
+    "checks": ["The enhanced for loop uses an iterator; direct removal structurally modifies the list outside that iterator", "Use an explicit Iterator and its remove() after next() when removing the current element", "Fail-fast is best effort, not a correctness guarantee or evidence of multiple threads"],
+    "reference": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html",
+    "additionalReferences": ["https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.14.2"]
+  },
+  {
+    "id": "pip-externally-managed-environment",
+    "category": "error",
+    "depth": "standard",
+    "query": "Why might pip report externally-managed-environment when installing a library into a Linux distribution's system Python? What file marks the interpreter, and what is the recommended project-local installation procedure? Cite the Python packaging specification and Python documentation.",
+    "checks": ["The distribution manages that base interpreter and has marked it with EXTERNALLY-MANAGED", "The marker is consulted outside a virtual environment and is in the standard library directory of the default sysconfig scheme", "Create a virtual environment with python3 -m venv .venv and install using its Python/pip, such as .venv/bin/python -m pip install PACKAGE"],
+    "reference": "https://packaging.python.org/en/latest/specifications/externally-managed-environments/",
+    "additionalReferences": ["https://docs.python.org/3.12/library/venv.html"]
+  },
+  {
+    "id": "react-too-many-rerenders",
+    "category": "error",
+    "depth": "standard",
+    "query": "A React button uses onClick={setOpen(true)} and the component reports 'Too many re-renders'. Explain the timing error and show how to make the state change only when the button is clicked. Cite React's useState troubleshooting guide.",
+    "checks": ["The expression calls setOpen during rendering instead of passing a handler", "That state update can cause another render and repeat the update", "Pass a function such as onClick={() => setOpen(true)}"],
+    "reference": "https://react.dev/reference/react/useState#im-getting-an-error-too-many-re-renders"
+  },
+  {
+    "id": "nginx-rewrite-internal-cycle",
+    "category": "error",
+    "depth": "standard",
+    "query": "In nginx, an internal URI rewrite repeatedly selects the same location and eventually returns HTTP 500. How many URI-rewrite cycles does the module permit, and how do the last and break flags affect location selection? Cite the nginx rewrite module docs.",
+    "checks": ["The rewrite/location loop runs at most 10 times", "last stops the current rewrite set and searches for a location matching the changed URI", "break stops the current rewrite set without restarting location lookup; using it in a suitable location can avoid the described loop"],
+    "reference": "https://nginx.org/en/docs/http/ngx_http_rewrite_module.html"
+  },
+  {
+    "id": "grpc-deadline-exceeded-write-ambiguity",
+    "category": "error",
+    "depth": "standard",
+    "query": "A gRPC client gets DEADLINE_EXCEEDED while asking its own service to create a record. Does the status prove the server made no change, and what deadline behavior should the client and server account for? Cite gRPC's status and deadline guides.",
+    "checks": ["The client's deadline expired before it observed successful completion", "A state-changing operation may already have succeeded even though the client saw DEADLINE_EXCEEDED", "The server call is cancelled on deadline expiry and application code is responsible for stopping any work it spawned; cancellation is not proof of rollback"],
+    "reference": "https://grpc.io/docs/guides/status-codes/",
+    "additionalReferences": ["https://grpc.io/docs/guides/deadlines/"]
+  },
+  {
+    "id": "go-json-unmarshal-type-error",
+    "category": "error",
+    "depth": "standard",
+    "query": "Using Go 1.24's encoding/json, unmarshaling {\"count\":3} into a struct with Count string and the matching JSON tag fails. Identify the error type, explain the mismatch, and give the natural Go field type for an integer-valued count. Does the destination necessarily remain untouched when one field fails? Cite Go's docs.",
+    "checks": ["A JSON number cannot be unmarshaled into a Go string field in this example", "The error is a *json.UnmarshalTypeError; Count int with the same tag is a suitable correction", "Unmarshal may partially populate the destination and attempts to continue after skipping an inappropriate field; do not assume atomicity"],
+    "reference": "https://pkg.go.dev/encoding/json@go1.24.0#Unmarshal"
+  },
+  {
+    "id": "etag-preconditions",
+    "category": "comparison",
+    "depth": "deep",
+    "query": "Use RFC 9110 and one authoritative implementation reference to compare If-Match and If-None-Match. Explain safe conditional GET and preventing an update from overwriting a concurrent write. Reconcile weak and strong comparators and the relevant status codes.",
+    "checks": ["If-Match uses strong comparison, and a failed precondition normally returns 412", "If-None-Match uses weak comparison; failed conditions return 304 for GET/HEAD, 412 otherwise", "Concrete examples for both use cases", "Cites RFC 9110 and a relevant implementation reference"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc9110.html#name-preconditions",
+    "additionalReferences": ["https://go.dev/src/net/http/fs.go"]
+  },
+  {
+    "id": "git-fetch-vs-pull",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "In Git 2.47, compare git fetch origin with git pull --rebase origin main while I am on a local feature branch. Which command lets me inspect upstream changes without integrating them, and what does the other command rebase? Cite both manual pages.",
+    "checks": ["git fetch origin downloads objects and updates refs according to fetch configuration without integrating into the checked-out branch", "git pull first fetches the named remote ref", "With --rebase it rebases the current local feature branch on the fetched origin main, rather than switching to main"],
+    "reference": "https://git-scm.com/docs/git-fetch/2.47.0",
+    "additionalReferences": ["https://git-scm.com/docs/git-pull/2.47.0"]
+  },
+  {
+    "id": "css-grid-vs-flexbox",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare CSS Grid and Flexbox for a dashboard whose cards must share aligned columns across rows and a toolbar that lays controls out along one axis. Which layout model fits each, and does flex-wrap make wrapped flex lines share column tracks? Cite the CSS specifications.",
+    "checks": ["Grid defines two-dimensional tracks and suits aligned dashboard rows and columns", "Flexbox is primarily one dimensional and suits a toolbar along one axis", "Wrapped flex lines are laid out independently; flex-wrap does not create shared column tracks"],
+    "reference": "https://www.w3.org/TR/css-grid-1/#intro",
+    "additionalReferences": ["https://www.w3.org/TR/css-flexbox-1/#flex-lines"]
+  },
+  {
+    "id": "terraform-count-vs-for-each",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare Terraform count and for_each for creating one independently addressed resource per named environment. How do instance addresses differ, and which better preserves the addresses of surviving environments when a name is removed from the middle of a list? Cite HashiCorp's docs.",
+    "checks": ["count uses zero-based numeric addresses such as resource.example[0]", "for_each uses map keys or set members, such as resource.example[\"staging\"]", "Using stable names as for_each keys avoids the positional address shifts caused by removing a list item with count.index"],
+    "reference": "https://developer.hashicorp.com/terraform/language/meta-arguments/for_each",
+    "additionalReferences": ["https://developer.hashicorp.com/terraform/language/meta-arguments/count"]
+  },
+  {
+    "id": "kubernetes-configmap-env-vs-volume",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare consuming a mutable Kubernetes ConfigMap as environment variables versus as a mounted volume. What happens to a running Pod after an update, including when a file is mounted with subPath? Cite the ConfigMap docs.",
+    "checks": ["Environment variables do not update and require replacement or restart of the Pod", "Regular projected volume files are updated eventually by the kubelet", "A ConfigMap file mounted via subPath does not receive the update"],
+    "reference": "https://kubernetes.io/docs/concepts/configuration/configmap/#mounted-configmaps-are-updated-automatically"
+  },
+  {
+    "id": "postgres-json-vs-jsonb",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "In PostgreSQL 16, compare json and jsonb for storing a document when original whitespace, key order and duplicate keys matter, and for querying indexed JSON content. Cite the v16 manual.",
+    "checks": ["json stores an exact copy of input text and preserves whitespace, key order, and duplicate object keys", "jsonb stores a decomposed representation, discards formatting and key order, and keeps only the last value for a duplicate key", "jsonb supports native JSON indexing, including GIN for supported operations"],
+    "reference": "https://www.postgresql.org/docs/16/datatype-json.html"
+  },
+  {
+    "id": "python-lock-vs-rlock",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare Python 3.12 threading.Lock and threading.RLock when a thread enters a locked helper from code that already holds the same lock. How do ownership and release rules differ? Cite the 3.12 library docs.",
+    "checks": ["A normal Lock cannot be reacquired while held; a blocking same-thread acquire waits", "With RLock the owning thread may reacquire recursively and must release once per successful acquire", "Lock.release may be called from another thread, whereas RLock.release must be called by the owner"],
+    "reference": "https://docs.python.org/3.12/library/threading.html#lock-objects",
+    "additionalReferences": ["https://docs.python.org/3.12/library/threading.html#rlock-objects"]
+  },
+  {
+    "id": "aws-sns-vs-sqs-fanout",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare Amazon SNS and SQS for an order-created event that both billing and reporting must receive independently. Why is a single shared SQS queue different from an SNS topic subscribed to two SQS queues? Cite AWS docs.",
+    "checks": ["SNS fans out one publication to separate subscriptions", "One SQS queue normally distributes its work among competing consumers rather than giving each consumer group its own copy", "Subscribe separate billing and reporting SQS queues to the SNS topic so each can poll and process its own copy independently"],
+    "reference": "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html",
+    "additionalReferences": ["https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html"]
+  },
+  {
+    "id": "docker-cmd-vs-entrypoint",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare exec-form Dockerfile CMD and ENTRYPOINT for ENTRYPOINT [\"mycli\"] and CMD [\"--help\"]. What runs for docker run image, what runs for docker run image status, and which flag replaces the entrypoint itself? Cite Docker's Dockerfile reference.",
+    "checks": ["Without arguments Docker runs mycli --help", "docker run image status replaces CMD defaults and runs mycli status", "Use docker run --entrypoint to override ENTRYPOINT itself"],
+    "reference": "https://docs.docker.com/reference/dockerfile/#understand-how-cmd-and-entrypoint-interact"
+  },
+  {
+    "id": "go-embed-vs-readfile",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare Go's //go:embed and os.ReadFile for a web service's welcome template. When is each file read, must the template be deployed separately, and when would a post-build edit take effect? Cite Go's standard library documentation.",
+    "checks": ["//go:embed embeds file contents in the program at build time; no separately deployed template is needed for that embedded copy", "os.ReadFile reads the named file at runtime and returns bytes plus an error", "Changing the embedded copy requires rebuilding; editing the external file can affect the next os.ReadFile without rebuilding"],
+    "reference": "https://pkg.go.dev/embed",
+    "additionalReferences": ["https://pkg.go.dev/os#ReadFile"]
+  },
+  {
+    "id": "typescript-keyof-vs-typeof",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "In TypeScript type positions, compare keyof and typeof and combine them to produce the union 'small' | 'large' from a value declared as const sizes = {small: 4, large: 8}. Cite the TypeScript Handbook.",
+    "checks": ["Type-position typeof sizes obtains the type of the value sizes", "keyof applied to an object type yields a union of its keys", "keyof typeof sizes produces 'small' | 'large'"],
+    "reference": "https://www.typescriptlang.org/docs/handbook/2/keyof-types.html",
+    "additionalReferences": ["https://www.typescriptlang.org/docs/handbook/2/typeof-types.html"]
+  },
+  {
+    "id": "curl-data-vs-data-binary",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare curl --data @payload.txt and --data-binary @payload.txt when a POST endpoint needs the exact file bytes, including line endings. Does --data-binary also set an appropriate Content-Type for an arbitrary binary format? Cite the curl man page.",
+    "checks": ["--data @file strips carriage returns, newline characters, and null bytes from file data", "--data-binary @file sends file bytes without those transformations", "Both default to application/x-www-form-urlencoded; set an appropriate Content-Type explicitly"],
+    "reference": "https://curl.se/docs/manpage.html#--data",
+    "additionalReferences": ["https://curl.se/docs/manpage.html#--data-binary"]
+  },
+  {
+    "id": "systemd-calendar-vs-monotonic-timer",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare systemd timer OnCalendar= with OnUnitActiveSec= for a job that should run every morning at 03:00 versus one that should run 15 minutes after its previous activation. Which accepts Persistent=true for catching up after downtime? Cite the timer unit manual.",
+    "checks": ["OnCalendar uses a wall-clock calendar expression such as *-*-* 03:00:00", "OnUnitActiveSec=15min is monotonic and relative to the unit's last activation, not its completion", "Persistent=true only affects OnCalendar timers and can trigger a missed run after reactivation"],
+    "reference": "https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html"
+  },
+  {
+    "id": "cmake-link-library-scope",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "In CMake 3.28, compare PRIVATE, PUBLIC and INTERFACE on target_link_libraries(app_lib ...) for a shared library. Which scope fits a dependency used solely by app_lib's implementation, by both the library and consumers, or only by consumers? Cite the command reference.",
+    "checks": ["PRIVATE links the dependency to app_lib without adding it to the normal public link interface", "PUBLIC links it to app_lib and adds it to the link interface", "INTERFACE adds it to the link interface without linking it into app_lib itself"],
+    "reference": "https://cmake.org/cmake/help/v3.28/command/target_link_libraries.html#libraries-for-both-a-target-and-its-dependents"
+  },
+  {
+    "id": "redis-pipelining-vs-multi",
+    "category": "comparison",
+    "depth": "standard",
+    "query": "Compare Redis pipelining with MULTI/EXEC for a group of commands. Which reduces network round trips, which prevents other clients' commands from interleaving with the group, and does EXEC roll back commands that succeeded if another command fails at execution time? Cite Redis docs.",
+    "checks": ["Pipelining sends multiple requests before reading replies to reduce round trips; it is not itself transaction isolation", "MULTI queues commands and EXEC runs the group without interleaving from other clients", "A runtime error in one queued command does not roll back other commands; Redis continues executing them"],
+    "reference": "https://redis.io/docs/latest/develop/using-commands/pipelining/",
+    "additionalReferences": ["https://redis.io/docs/latest/develop/using-commands/transactions/"]
+  },
+  {
+    "id": "postgres-repeatable-read",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "PostgreSQL 16 says its Repeatable Read prevents phantom reads, while an SQL isolation table may say they are possible. Reconcile the statements using official sources and explain one example of an anomaly Serializable would reject that Repeatable Read may allow.",
+    "checks": ["The SQL table describes minimum guarantees; PostgreSQL implements stronger snapshot isolation", "No phantom reads in PostgreSQL Repeatable Read", "A serialization anomaly such as write skew remains possible; gives a concrete case Serializable would reject", "Applications must be prepared to retry serialization failures"],
+    "reference": "https://www.postgresql.org/docs/16/transaction-iso.html"
+  },
+  {
+    "id": "http-get-content-vs-elasticsearch-search",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "RFC 9110 describes request content on GET as having no generally defined semantics, but Elasticsearch documents a JSON query with GET /{index}/_search. Reconcile these claims and identify the documented method to use if an intermediary will not pass a GET body. Cite both sources.",
+    "checks": ["RFC 9110 defines no generally applicable semantics for GET content and warns that some implementations might reject it", "Elasticsearch specifically defines request content for its search endpoint and documents GET there", "Elasticsearch also accepts POST /{index}/_search with the query body, avoiding reliance on a GET body"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.1",
+    "additionalReferences": ["https://www.elastic.co/docs/api/elasticsearch/operation/operation-search"]
+  },
+  {
+    "id": "iana-port-zero-vs-linux-bind",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "IANA marks TCP port 0 as reserved, but Linux accepts bind() with port 0 for a local TCP listener. Reconcile the registry with the socket API and explain how a test discovers the actual port. Cite IANA and Linux documentation.",
+    "checks": ["IANA reserves TCP port 0; it is not an assigned service port", "Port 0 in Linux bind() asks the kernel to allocate an ephemeral local port, not to listen on wire port 0", "Call getsockname() on the bound socket to read the kernel-assigned port"],
+    "reference": "https://www.iana.org/assignments/service-names-port-numbers?search=0",
+    "additionalReferences": ["https://man7.org/linux/man-pages/man2/bind.2.html", "https://man7.org/linux/man-pages/man2/getsockname.2.html"]
+  },
+  {
+    "id": "rfc8259-vs-python-json-duplicates",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "RFC 8259 says JSON object names should be unique, but Python 3.12 json.loads accepts {\"x\":1,\"x\":2}. Is this a contradiction? Give Python's default result and name the decoder hook a strict application can use to detect duplicates. Cite both sources.",
+    "checks": ["RFC 8259 says SHOULD be unique, not MUST; behavior for duplicate names is not interoperable", "Python 3.12's default result is {'x': 2} because the last value wins", "object_pairs_hook receives ordered pairs before a dict collapses duplicate names, so custom logic can reject duplicates"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc8259.html#section-4",
+    "additionalReferences": ["https://docs.python.org/3.12/library/json.html#repeated-names-within-an-object", "https://docs.python.org/3.12/library/json.html#json.loads"]
+  },
+  {
+    "id": "rfc3339-vs-go-leap-second",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "RFC 3339 gives 2016-12-31T23:59:60Z-style positive leap-second timestamps, but Go 1.24 time.Parse(time.RFC3339, s) rejects seconds equal to 60. Reconcile the spec and parser, and state whether a Go parser success test alone establishes acceptance of every valid RFC 3339 timestamp. Cite both primary sources.",
+    "checks": ["RFC 3339 permits second 60 for an actual positive leap second", "Go's time package assumes no leap seconds and the RFC3339 parser rejects 60 as out of range", "The layout name does not mean Go accepts every timestamp RFC 3339 permits"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc3339.html#section-5.7",
+    "additionalReferences": ["https://pkg.go.dev/time@go1.24.0#pkg-overview", "https://github.com/golang/go/blob/go1.24.0/src/time/format_rfc3339.go"]
+  },
+  {
+    "id": "yaml-12-vs-pyyaml-boolean-resolution",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "A YAML 1.2 Core-schema editor treats the unquoted value on as a string, but PyYAML 6.0.2 safe_load converts it to a Boolean. Explain the schema difference and give a YAML spelling that preserves the string meaning in both. Cite YAML and PyYAML primary sources.",
+    "checks": ["YAML 1.2 Core does not resolve on as a Boolean; plain on is a string", "PyYAML 6.0.2's default safe loader uses a resolver that recognizes on/off, a YAML 1.1-style rule", "Quote the scalar, e.g. status: 'on', so both interpret it as a string"],
+    "reference": "https://yaml.org/spec/1.2.2/#1032-tag-resolution",
+    "additionalReferences": ["https://github.com/yaml/pyyaml/blob/6.0.2/lib/yaml/resolver.py", "https://github.com/yaml/pyyaml/blob/6.0.2/lib/yaml/constructor.py"]
+  },
+  {
+    "id": "semver-major-zero-vs-npm-caret",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "Semantic Versioning says major version zero is for unstable initial development. npm nevertheless accepts ^0.2.3. Does ^0.2.3 admit 0.2.9 or 0.3.0, and is npm's range calculation a promise of compatibility from the package author? Cite the SemVer spec and npm's node-semver documentation.",
+    "checks": ["SemVer 2.0.0 says the public API should not be considered stable during 0.y.z development", "npm's ^0.2.3 admits 0.2.9 but excludes 0.3.0; node-semver expands the range to >=0.2.3 <0.3.0-0", "The caret is a resolver rule, not a guarantee that every matching major-zero release is API-compatible"],
+    "reference": "https://semver.org/#semantic-versioning-specification-semver",
+    "additionalReferences": ["https://github.com/npm/node-semver"]
+  },
+  {
+    "id": "s3-eventual-vs-strong-consistency",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "An older AWS explanation describes eventual consistency for Amazon S3, but the current guide describes strong consistency. Identify the AWS launch announcement date and say what a subsequent GET and LIST show after a successful PUT to a general-purpose bucket, including an overwrite. Keep the answer scoped to the bucket, without replication or caches. Cite both AWS documents.",
+    "checks": ["AWS announced the strong-consistency change on December 1, 2020; older eventual-consistency descriptions refer to pre-change behavior", "After successful creation or overwrite, a subsequent GET in the same bucket observes the written data absent another write", "LIST is strongly consistent and reflects a successful write, including a newly added object appearing in its listing"],
+    "reference": "https://aws.amazon.com/blogs/aws/amazon-s3-update-strong-read-after-write-consistency/",
+    "additionalReferences": ["https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel"]
+  },
+  {
+    "id": "sqlite-dynamic-typing-vs-strict-table",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "SQLite's type guide calls its typing dynamic, yet SQLite 3.37.0 introduced STRICT tables. Reconcile the claims by explaining what happens when inserting the string 'abc' into an INTEGER column of an ordinary table versus a STRICT table. Cite both SQLite docs.",
+    "checks": ["Ordinary tables use type affinity; an ordinary INTEGER column can store nonnumeric 'abc' as text", "STRICT is an opt-in per-table mode available beginning in SQLite 3.37.0", "A STRICT INTEGER column rejects 'abc' with SQLITE_CONSTRAINT_DATATYPE because it cannot be losslessly coerced"],
+    "reference": "https://www.sqlite.org/datatype3.html",
+    "additionalReferences": ["https://www.sqlite.org/stricttables.html"]
+  },
+  {
+    "id": "git-init-default-master-vs-configured-main",
+    "category": "conflict",
+    "depth": "deep",
+    "query": "The Git 2.27 manual says git init creates a HEAD that refers to master. A workstation using Git 2.47 instead initializes main. Reconcile the manuals and show how to choose main once with a flag and how to make that choice persistent for the user in Git 2.47. Cite both versions.",
+    "checks": ["The Git 2.27 manual describes its historical master behavior", "Git 2.47 supports choosing the initial branch; an observed main can come from configuration rather than its built-in default", "Use git init -b main (or --initial-branch=main) for one repository and git config --global init.defaultBranch main for future repositories"],
+    "reference": "https://git-scm.com/docs/git-init/2.27.0",
+    "additionalReferences": ["https://git-scm.com/docs/git-init/2.47.0"]
+  },
+  {
+    "id": "kubernetes-rolling-update-ready-capacity",
+    "category": "complex",
+    "depth": "deep",
+    "query": "A Kubernetes Deployment has four replicas and should budget zero unavailable replicas and at most one surge replica during a rolling update. Show the settings and say whether terminating Pods can temporarily put the total above five. Explain how a readiness probe and minReadySeconds gate availability, and name the kubectl command used to wait for rollout completion. Cite the official docs.",
+    "checks": ["Use strategy.type RollingUpdate with maxUnavailable: 0 and maxSurge: 1 for the stated controller budget; terminating Pods can temporarily exceed the nominal replica count plus surge", "A readiness probe can keep an unready Pod out of Service traffic; minReadySeconds requires a new Pod to remain ready for the configured period before it is considered available", "Use kubectl rollout status deployment/<name> to watch for completion"],
+    "reference": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/",
+    "additionalReferences": ["https://kubernetes.io/docs/concepts/workloads/pods/probes/", "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/"]
+  },
+  {
+    "id": "postgres-concurrent-index-invalid-recovery",
+    "category": "complex",
+    "depth": "deep",
+    "query": "Plan a PostgreSQL 16 migration that adds a non-unique index without blocking ordinary table writes. Our migration framework wraps changes in a transaction by default. Explain the command and transaction constraint, how to recognize an invalid index left by a failed build, and a documented recovery. Cite the PostgreSQL 16 manual.",
+    "checks": ["Use CREATE INDEX CONCURRENTLY, which permits ordinary writes during construction", "Run it outside the migration tool's enclosing transaction block", "A failed concurrent build can leave an INVALID index visible in psql \\d or via pg_index.indisvalid; it is ignored for queries but may still incur update overhead", "Drop and retry CREATE INDEX CONCURRENTLY, or use REINDEX INDEX CONCURRENTLY as documented"],
+    "reference": "https://www.postgresql.org/docs/16/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY",
+    "additionalReferences": ["https://www.postgresql.org/docs/16/catalog-pg-index.html", "https://www.postgresql.org/docs/16/sql-reindex.html"]
+  },
+  {
+    "id": "git-recover-deleted-local-branch",
+    "category": "complex",
+    "depth": "deep",
+    "query": "I deleted a local Git branch whose last tip had been checked out recently. The branch was never pushed and I have not run maintenance. Describe how to find its tip using the current repository's reflogs, recreate it without resetting my current branch, and state the retention caveat. Cite the Git manuals.",
+    "checks": ["Use git reflog show HEAD or git reflog to inspect recent checkout/commit history; the deleted branch's own reflog is normally removed", "Identify and verify the desired commit, then create a branch with git branch <recovered-name> <commit-id> without resetting the current branch", "Reflogs expire and unreachable objects can eventually be pruned, so recovery is only possible while the evidence and commit still exist"],
+    "reference": "https://git-scm.com/docs/git-reflog/2.47.0",
+    "additionalReferences": ["https://git-scm.com/docs/git-branch/2.47.0", "https://git-scm.com/docs/git-gc/2.47.0"]
+  },
+  {
+    "id": "docker-buildx-multi-platform-registry",
+    "category": "complex",
+    "depth": "deep",
+    "query": "A Linux CI runner must publish one Docker image tag that runs on linux/amd64 and linux/arm64. Give a Buildx command targeting both and pushing the result, explain how a compatible pull selects the variant, and name one documented way to build architecture-specific RUN steps on a single-architecture builder. Cite Docker's docs.",
+    "checks": ["Use docker buildx build --platform linux/amd64,linux/arm64 --tag <registry>/<image>:<tag> --push . or equivalent", "The registry tag refers to a manifest list/image index whose descriptors identify platform variants, and Docker chooses a matching variant at pull time", "For architecture-specific RUN steps on a single-architecture builder, use emulation via QEMU with the appropriate binary registration"],
+    "reference": "https://docs.docker.com/build/building/multi-platform/",
+    "additionalReferences": ["https://docs.docker.com/reference/cli/docker/buildx/build/"]
+  },
+  {
+    "id": "python-312-queue-logging-lifecycle",
+    "category": "complex",
+    "depth": "deep",
+    "query": "In a single Python 3.12 process, many worker threads log to one slow handler without waiting for that handler on each write. Which two standard library classes connect the loggers to the handler via a queue, where should the slow handler run, and what startup and shutdown calls does 3.12 require? Cite the library reference or cookbook.",
+    "checks": ["Attach QueueHandler to the producer logger(s) and send records to a thread-safe queue such as queue.Queue", "Use QueueListener with the same queue and the slow handler; the listener dispatches on its own thread", "Start the listener with start() and stop it with stop() after producers finish so queued records can be handled before exit"],
+    "reference": "https://docs.python.org/3.12/library/logging.handlers.html#queuehandler",
+    "additionalReferences": ["https://docs.python.org/3.12/library/logging.handlers.html#queuelistener", "https://docs.python.org/3.12/howto/logging-cookbook.html#dealing-with-handlers-that-block"]
+  },
+  {
+    "id": "bigquery-partition-pruning-dry-run",
+    "category": "complex",
+    "depth": "deep",
+    "query": "A BigQuery table is daily partitioned on its DATE column event_date. Show a predicate that reads only March 1 through March 7, 2025, explain when BigQuery can prune partitions and how to require an eligible filter on future queries. How would you estimate bytes processed without executing the query? Cite Google Cloud docs.",
+    "checks": ["Use an isolated partition-column filter against constant DATE bounds, e.g. event_date >= DATE '2025-03-01' AND event_date < DATE '2025-03-08'", "BigQuery can prune partitions outside the constant bounds and not count them in bytes scanned", "Set require_partition_filter=true on the table; queries must include a predicate eligible for partition elimination", "Use a BigQuery dry run, e.g. bq query --use_legacy_sql=false --dry_run, to estimate bytes processed"],
+    "reference": "https://docs.cloud.google.com/bigquery/docs/querying-partitioned-tables",
+    "additionalReferences": ["https://docs.cloud.google.com/bigquery/docs/running-queries#dry-run"]
+  },
+  {
+    "id": "maven-import-bom-and-pin-dependency",
+    "category": "complex",
+    "depth": "deep",
+    "query": "A Maven project should inherit managed dependency versions from a third-party BOM without adding every managed library to its runtime classpath. Show where and how to import the BOM, how to use one managed library, and how to override the version for a direct dependency in this project. Cite Apache Maven's guide.",
+    "checks": ["Put the BOM in dependencyManagement/dependencies with type pom and scope import, using its coordinates and version", "Importing the BOM imports managed declarations but does not itself add those libraries as project dependencies", "Declare the needed library in the project's normal dependencies and omit version to use the managed value; set version explicitly there to override it for the direct dependency"],
+    "reference": "https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html#Importing_Dependencies"
+  },
+  {
+    "id": "prometheus-aggregate-classic-histogram-p95",
+    "category": "complex",
+    "depth": "deep",
+    "query": "Several replicas export a classic Prometheus histogram http_request_duration_seconds with identical bucket boundaries. Write one PromQL query for the fleet-wide 95th percentile over five minutes. Explain why the grouping must retain le and why averaging per-replica p95 values gives a different result. Cite Prometheus docs.",
+    "checks": ["Uses histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) or equivalent", "Uses rates of cumulative bucket counters per replica before aggregating so counter resets can be handled", "Keeps le to preserve classic histogram bucket boundaries", "Aggregates bucket observations before estimating the quantile; the mean of replica quantiles is not the fleet quantile"],
+    "reference": "https://prometheus.io/docs/prometheus/latest/querying/functions/#histogram_quantile",
+    "additionalReferences": ["https://prometheus.io/docs/practices/histograms/"]
+  },
+  {
+    "id": "mysql-84-online-index-metadata-locks",
+    "category": "complex",
+    "depth": "deep",
+    "query": "On MySQL 8.4 InnoDB, I need to add an ordinary non-unique secondary index while allowing concurrent DML. Show the ALTER TABLE options that request this behavior. Explain why it can still wait behind an old transaction and identify the Performance Schema table for diagnosing the wait. Cite the MySQL 8.4 manual.",
+    "checks": ["Use ALTER TABLE ... ADD INDEX ..., ALGORITHM=INPLACE, LOCK=NONE for a supported ordinary secondary index", "The operation allows concurrent DML but still needs an exclusive metadata lock to commit the table definition", "A transaction holding a conflicting table metadata lock can make ALTER wait; inspect performance_schema.metadata_locks for granted and pending locks"],
+    "reference": "https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-online-ddl-operations.html#online-ddl-index-operations",
+    "additionalReferences": ["https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-online-ddl-performance.html", "https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/performance-schema-metadata-locks-table.html"]
+  },
+  {
+    "id": "service-worker-versioned-offline-cache",
+    "category": "complex",
+    "depth": "deep",
+    "query": "A web app uses a Service Worker to serve a versioned offline shell. Describe where to populate a new cache, why an updated worker might wait while existing tabs are open, and when to clean up the old app-specific caches without deleting unrelated caches. Cite lifecycle and Cache Storage documentation.",
+    "checks": ["Populate a new versioned cache in install and keep installation alive with event.waitUntil() until caching is complete", "An installed update normally waits for the old worker to control zero clients before activation", "Clean up during activate, filtering cache names to the app's old versions and extending the event with waitUntil so cleanup can finish", "The old active worker can still need its old cache while a new worker is waiting; do not delete it at install time"],
+    "reference": "https://web.dev/articles/service-worker-lifecycle",
+    "additionalReferences": ["https://w3c.github.io/ServiceWorker/#cache-storage-delete"]
+  },
+  {
     "id": "sqlite-wal-followup",
+    "category": "follow-up",
     "parent": "sqlite-wal",
     "depth": "standard",
     "query": "In the mode from the preceding answer, how can long readers cause its extra file to grow without bound? Verify with the same primary documentation.",
     "checks": ["Identifies WAL mode and the WAL file from the preceding answer", "A long reader can prevent a checkpoint from completing or the WAL from resetting", "Continued writes may grow the file; describes checkpoint starvation"],
     "reference": "https://sqlite.org/wal.html#avoiding_excessively_large_wal_files"
+  },
+  {
+    "id": "s3-list-objects-v2-next-page-followup",
+    "category": "follow-up",
+    "parent": "s3-list-objects-v2-page-size",
+    "depth": "standard",
+    "query": "Following that same API and bucket type, the first response has the flag you described set to true. Which response value should I copy to which parameter on the next request, and can I treat that value as a key name? Cite the API reference.",
+    "checks": ["Take NextContinuationToken from the truncated ListObjectsV2 response", "Supply it as ContinuationToken (continuation-token in the REST query string) on the next ListObjectsV2 request", "It is an opaque/obfuscated token, not a real object key"],
+    "reference": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html"
+  },
+  {
+    "id": "bash-pipeline-stage-status-followup",
+    "category": "follow-up",
+    "parent": "bash-pipefail-status",
+    "depth": "standard",
+    "query": "For that same three-stage pipeline, I need all the individual exit statuses for a diagnostic log. Which Bash array gives them, what values would it have, and when must I snapshot it? Cite the Bash manual.",
+    "checks": ["Uses Bash's PIPESTATUS array", "For the preceding pipeline, the values are 3, 7, 0 in order", "Capture it immediately before running another command, even a simple command, for example statuses=(\"${PIPESTATUS[@]}\")"],
+    "reference": "https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html"
+  },
+  {
+    "id": "postgres-serializable-read-only-deferrable-followup",
+    "category": "follow-up",
+    "parent": "postgres-repeatable-read",
+    "depth": "standard",
+    "query": "For the same database version, give a BEGIN command for a long read-only report that wants the stronger isolation you described but is willing to wait for a safe snapshot. When can it wait, and what serialization-failure benefit does it get after acquiring the snapshot? Cite the versioned manual.",
+    "checks": ["Uses BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE (or an equivalent transaction setup before the first query)", "The transaction may wait when first acquiring its snapshot", "Once the safe snapshot is acquired, the report is not at risk of contributing to or being canceled by a serialization failure"],
+    "reference": "https://www.postgresql.org/docs/16/sql-set-transaction.html",
+    "additionalReferences": ["https://www.postgresql.org/docs/16/transaction-iso.html#XACT-SERIALIZABLE"]
+  },
+  {
+    "id": "go-remove-module-tool-followup",
+    "category": "follow-up",
+    "parent": "go-124-module-tools",
+    "depth": "standard",
+    "query": "Using the same Go release, show how to remove the tool you added from the project's tool list. If another package in the project still imports from that module, does removing the tool declaration imply the module dependency must disappear? Cite Go's reference or command documentation.",
+    "checks": ["Use go get -tool golang.org/x/tools/cmd/stringer@none or go mod edit -droptool=golang.org/x/tools/cmd/stringer to remove the tool directive", "The tool directive names a tool package, whereas require entries describe module dependencies", "The containing module remains necessary if other project imports still need it; go mod tidy reconciles dependencies based on remaining imports and tools"],
+    "reference": "https://github.com/golang/go/blob/go1.24.0/src/cmd/go/internal/modget/get.go#L112-L113",
+    "additionalReferences": ["https://go.dev/ref/mod#go-mod-edit", "https://go.dev/ref/mod#go-mod-tidy", "https://go.dev/doc/modules/managing-dependencies#tools"]
+  },
+  {
+    "id": "redis-watch-transaction-abort-followup",
+    "category": "follow-up",
+    "parent": "redis-pipelining-vs-multi",
+    "depth": "standard",
+    "query": "Using the transaction mechanism from your previous answer on Redis 7, how would you detect another client's update between reading a key and executing a conditional write? Give the command order, describe the aborted EXEC result, and say whether key expiration also causes that abort. Cite Redis's documentation.",
+    "checks": ["WATCH the key before reading it, then MULTI, queue the conditional write derived from the read, and EXEC", "If the watched key changed before EXEC, EXEC returns a null/nil reply and runs none of the queued commands; the client can reread and retry", "In Redis 7, expiration of a watched key also causes the abort"],
+    "reference": "https://redis.io/docs/latest/develop/using-commands/transactions/#optimistic-locking-using-check-and-set",
+    "additionalReferences": ["https://redis.io/docs/latest/commands/exec/"]
+  },
+  {
+    "id": "kubernetes-indexed-job-failed-index-limit-followup",
+    "category": "follow-up",
+    "parent": "kubernetes-133-job-per-index-backoff",
+    "depth": "standard",
+    "query": "For that same indexed Job, I also want to stop remaining work after more than two indexes have failed. Which field should I set, and where can I see which indexes already failed? Cite the Kubernetes Job docs.",
+    "checks": ["Set .spec.maxFailedIndexes to 2", "If failed indexes exceed that threshold, the Job controller terminates the remaining running Pods", "Read .status.failedIndexes for the failed completion indexes"],
+    "reference": "https://kubernetes.io/docs/concepts/workloads/controllers/job/#backoff-limit-per-index"
+  },
+  {
+    "id": "react-form-status-submit-button-followup",
+    "category": "follow-up",
+    "parent": "react-19-use-action-state",
+    "depth": "standard",
+    "query": "Inside that React 19 form, I want a reusable SubmitButton that disables itself during the submission without receiving the pending flag as a prop. Which hook can it use, which property does it read, and where must the button component sit relative to the form? Cite React's docs.",
+    "checks": ["Calls useFormStatus() from react-dom", "Reads pending and passes it to the submit button's disabled prop", "The component calling useFormStatus is rendered inside the form; a call in the component rendering that form does not read the status of its own form"],
+    "reference": "https://react.dev/reference/react-dom/hooks/useFormStatus"
+  },
+  {
+    "id": "docker-buildx-registry-variants-followup",
+    "category": "follow-up",
+    "parent": "docker-buildx-multi-platform-registry",
+    "depth": "standard",
+    "query": "For the same image tag you published, which Buildx command inspects the registry result without pulling its layers? In raw index output, which fields would you check to confirm both requested Linux variants exist? Cite Docker's CLI docs.",
+    "checks": ["Use docker buildx imagetools inspect <registry>/<image>:<tag> to inspect the tagged manifest in the registry", "Add --raw for the original manifest/index JSON", "Check the descriptors in manifests[] for platform.os=linux and platform.architecture entries amd64 and arm64"],
+    "reference": "https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/"
+  },
+  {
+    "id": "http-range-unsatisfiable-followup",
+    "category": "follow-up",
+    "parent": "http-byte-range-offsets",
+    "depth": "standard",
+    "query": "Apply the same HTTP rules to a representation exactly 1,000 bytes long and a request with Range: bytes=1000-. If the server processes the header and rejects the range as unsatisfiable, what status and recommended Content-Range value does it send? Cite the RFC.",
+    "checks": ["Byte positions stop at 999, so a first position of 1000 is unsatisfiable", "The rejection status is 416 Range Not Satisfiable", "RFC 9110 recommends Content-Range: bytes */1000 to report the current representation length"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.17",
+    "additionalReferences": ["https://www.rfc-editor.org/rfc/rfc9110.html#section-14.4"]
   }
 ]

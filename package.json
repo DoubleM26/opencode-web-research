@@ -1,13 +1,13 @@
 {
   "name": "opencode-web-research",
   "version": "0.1.0",
-  "description": "Quick web lookups and multi-source research with citations for OpenCode V2.",
+  "description": "Web research for OpenCode V2: cited answers, background jobs, and follow-up questions.",
   "type": "module",
   "exports": {
     ".": "./src/index.js"
   },
   "files": ["src"],
-  "keywords": ["opencode", "opencode-plugin", "opencode-v2", "web-search", "web-research", "deep-research", "citations"],
+  "keywords": ["opencode", "opencode-plugin", "opencode-v2", "web-search", "web-research", "deep-research", "citations", "openai", "chatgpt", "codex"],
   "license": "MIT",
   "peerDependencies": {
     "@opencode/plugin": "~2.6.0"

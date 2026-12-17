@@ -35,9 +35,43 @@ export function transport(address, options = {}) {
 }
 
 export const terminal = new Set(["completed", "failed", "incomplete", "cancelled"])
-export function safeError(error) {
+export function safeError(error, privateValues = []) {
   return Object.fromEntries(["code", "type", "param"].filter(key => typeof error?.[key] === "string"
-    && /^[a-zA-Z0-9_.-]{1,100}$/.test(error[key])).map(key => [key, error[key]]))
+    && /^[a-zA-Z0-9_.\[\]-]{1,100}$/.test(error[key])
+    && !privateValues.some(value => value && error[key].includes(value))).map(key => [key, error[key]]))
+}
+
+export async function readHTTPError(response, privateValues) {
+  if (!response.body) return
+  if (![400, 404, 422].includes(response.status) || !response.headers.get("content-type")?.includes("json")) {
+    await response.body.cancel().catch(() => {})
+    return
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    void reader.cancel().catch(() => {})
+  }, 1_000)
+  let size = 0
+  let text = ""
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (timedOut) return
+      if (done) break
+      size += value.byteLength
+      if (size > 16_384) return
+      text += decoder.decode(value, { stream: true })
+    }
+    const error = safeError(JSON.parse(text + decoder.decode()).error, privateValues)
+    if (Object.keys(error).length) return error
+  } catch { /* Provider error bodies are optional and may be malformed. */ }
+  finally {
+    clearTimeout(timer)
+    await reader.cancel().catch(() => {})
+  }
 }
 
 export function safeUsage(usage) {
@@ -126,14 +160,35 @@ function outputWithText(state, base) {
     const previous = item.content[index]
     const streamed = state.text[key] || ""
     const text = previous?.text && !streamed.startsWith(previous.text) ? previous.text : streamed
-    const part = { type: "output_text", text, annotations: state.annotations?.[key]?.filter(Boolean) || [] }
+    const part = { type: "output_text", text, annotations: Object.values(state.annotations?.[key] || {}).filter(Boolean) }
     item.content[index] = mergePart(previous, part)
   }
   return output
 }
 
-export function accumulate(state, event) {
+export function accumulate(state, event, privateValues) {
   if (!event || typeof event.type !== "string") throw new Error("Invalid event")
+  const validPart = part => part && typeof part.type === "string" && (part.type !== "output_text" || (
+    (part.text === undefined || typeof part.text === "string") &&
+    (part.annotations === undefined || Array.isArray(part.annotations))))
+  const validItem = item => item && typeof item.type === "string" &&
+    (item.type !== "message" || item.content === undefined || (Array.isArray(item.content) && item.content.every(validPart))) &&
+    (item.type !== "web_search_call" || item.action?.sources === undefined || Array.isArray(item.action.sources))
+  if (event.item !== undefined && !validItem(event.item)) throw new Error("Invalid output item")
+  if (event.response?.output !== undefined && (!Array.isArray(event.response.output) || !event.response.output.every(validItem))) {
+    throw new Error("Invalid output items")
+  }
+  if (event.type === "response.content_part.done" && !validPart(event.part)) throw new Error("Invalid content part")
+  if ((event.type === "response.output_text.delta" && typeof event.delta !== "string") ||
+    (event.type === "response.output_text.done" && typeof event.text !== "string")) throw new Error("Invalid streamed text")
+  // Bound array-backed positions before recording any part of the event.
+  for (const key of ["output_index", "content_index", "annotation_index"]) {
+    const value = event[key]
+    if (value !== undefined && (!Number.isInteger(value) || value < 0 || value > 65_535)) {
+      throw new Error(`Invalid event ${key}`)
+    }
+  }
+  if (event.item_id !== undefined && typeof event.item_id !== "string") throw new Error("Invalid item ID")
   if (/keepalive|heartbeat/.test(event.type)) return false
   const sequence = event.sequence_number
   if (Number.isInteger(sequence) && sequence <= state.cursor) return false
@@ -175,7 +230,7 @@ export function accumulate(state, event) {
   if (event.type === "response.output_text.annotation.added" && event.annotation) {
     state.annotations ||= {}
     const key = streamKey(event)
-    state.annotations[key] ||= []
+    state.annotations[key] ||= {}
     state.annotations[key][event.annotation_index || 0] = event.annotation
   }
   if (event.response && terminal.has(event.response.status)) {
@@ -184,12 +239,12 @@ export function accumulate(state, event) {
     state.final = { id: response.id, status: response.status,
       output: outputWithText(state, terminalOutput(state.output, response.output || [])),
       ...(response.incomplete_details ? { incomplete_details: { reason: /^[\w.-]{1,100}$/.test(response.incomplete_details.reason) ? response.incomplete_details.reason : "provider_incomplete" } } : {}),
-      ...(response.error ? { error: safeError(response.error) } : {}),
+      ...(response.error ? { error: safeError(response.error, privateValues) } : {}),
       ...(usage ? { usage } : {}) }
     state.output = state.final.output
   }
   if (event.type === "error") {
-    state.final = { status: "failed", output: state.output, error: safeError(event.error || event) }
+    state.final = { status: "failed", output: state.output, error: safeError(event.error || event, privateValues) }
   }
   return true
 }
@@ -200,11 +255,11 @@ export function snapshot(state, status = "interrupted", reason = "missing_comple
   return state.final ? { ...state.final, output } : { id: state.responseID, status, output, incomplete_details: { reason } }
 }
 
-export async function consume(response, { signal, state, event: onEvent, activity = () => {}, forceSSE = false }) {
+export async function consume(response, { signal, state, event: onEvent, activity = () => {}, forceSSE = false, privateValues }) {
   if (!forceSSE && !response.headers.get("content-type")?.includes("text/event-stream")) {
     const result = await response.json()
     const event = { type: `response.${result.status || "in_progress"}`, response: result }
-    accumulate(state, event); await onEvent(event)
+    accumulate(state, event, privateValues); await onEvent(event)
     return
   }
   const reader = response.body.getReader()
@@ -215,7 +270,7 @@ export async function consume(response, { signal, state, event: onEvent, activit
       .map(line => line.slice(5).replace(/^ /, "")).join("\n")
     if (!data || data === "[DONE]") return
     const event = JSON.parse(data)
-    if (accumulate(state, event)) await onEvent(event)
+    if (accumulate(state, event, privateValues)) await onEvent(event)
   }
   const abort = () => { void reader.cancel().catch(() => {}) }
   signal?.addEventListener("abort", abort, { once: true })

@@ -1,0 +1,6 @@
+{
+  "name": "opencode-competitor-relayfast-broker",
+  "private": true,
+  "type": "module",
+  "exports": "./trusted.mjs"
+}

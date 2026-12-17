@@ -1,4 +1,4 @@
-// Run explicitly: node test/install-smoke.mjs /absolute/path/to/native/opencode
+// Run explicitly: node test/install-smoke.mjs /absolute/path/to/native/opencode [--registry | --offline-cache /absolute/npm/cache]
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const tools = ['web_research', 'web_research_control'];
 const probeID = 'install-smoke-tool-list';
 const repo = fileURLToPath(new URL('..', import.meta.url));
 
-async function smoke(binaryPath) {
+async function smoke(binaryPath, { registry, offlineCache }) {
   assert(isAbsolute(binaryPath), 'Pass the absolute path to the native OpenCode binary.');
   const binary = realpathSync(binaryPath);
   const magic = Buffer.alloc(4);
@@ -72,14 +72,29 @@ async function smoke(binaryPath) {
 
     const npm = (...args) => run('npm', [
       '--userconfig', join(root, 'user.npmrc'), '--globalconfig', join(root, 'global.npmrc'),
-      '--registry', 'https://registry.npmjs.org/', '--cache', join(root, 'npm-cache'),
+      '--registry', 'https://registry.npmjs.org/', '--cache', offlineCache ?? join(root, 'npm-cache'),
+      ...(offlineCache ? ['--offline'] : []),
       '--fetch-timeout=20000', '--fetch-retries=1', '--fetch-retry-mintimeout=1000',
       '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', ...args,
     ], 120_000);
-    const [pack] = JSON.parse(npm('pack', repo, '--pack-destination', root, '--json'));
+    const manifest = readFileSync(join(repo, 'package.json'), 'utf8');
+    const { name, version, peerDependencies } = JSON.parse(manifest);
+    const source = registry ? `${name}@${version}` : repo;
+    const [pack] = JSON.parse(npm('pack', source, '--pack-destination', root, '--json'));
+    assert.equal(pack.name, name);
+    assert.equal(pack.version, version);
     assert(pack.files.some(({ path }) => path === 'src/index.js'), 'src/index.js is missing from the tarball.');
-    writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'install-smoke-consumer', private: true }));
-    npm('install', join(root, pack.filename));
+    if (offlineCache) {
+      // Resolve the SDK from integrity-pinned cache entries rather than registry metadata.
+      writeFileSync(join(project, 'package.json'), manifest);
+      writeFileSync(join(project, 'package-lock.json'), readFileSync(join(repo, 'package-lock.json')));
+      npm('ci');
+    }
+    writeFileSync(join(project, 'package.json'), JSON.stringify({
+      name: 'install-smoke-consumer', private: true,
+      ...(offlineCache ? { peerDependencies } : {}),
+    }));
+    npm('install', '--no-save', join(root, pack.filename));
     const installed = join(project, 'node_modules', pack.name);
     const entry = join(installed, 'src', 'index.js');
     const sdk = JSON.parse(readFileSync(join(project, 'node_modules', '@opencode', 'plugin', 'package.json'), 'utf8'));
@@ -205,7 +220,11 @@ async function ready(server) {
 
 // Keep the npm/network integration check out of the default Node test discovery.
 if (!process.env.NODE_TEST_CONTEXT) {
-  const binary = process.argv[2];
-  assert(binary, 'Usage: node test/install-smoke.mjs /absolute/path/to/native/opencode');
-  await smoke(binary);
+  const [binary, source, cache, ...other] = process.argv.slice(2);
+  const registry = source === '--registry';
+  const local = !source || registry;
+  const offline = source === '--offline-cache' && cache && isAbsolute(cache);
+  assert(binary && other.length === 0 && (local ? !cache : offline),
+    'Usage: node test/install-smoke.mjs /absolute/path/to/native/opencode [--registry | --offline-cache /absolute/npm/cache]');
+  await smoke(binary, { registry, offlineCache: cache });
 }
