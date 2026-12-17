@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { accumulate, consume, initialState, safeUsage, snapshot } from "../src/protocol.js"
 import { domains, researchBody, searchRequest, searchResult } from "../src/search.js"
@@ -47,8 +48,9 @@ test("OAuth normalizes user text and replays typed reasoning, assistant messages
     search,
     { role: "user", content: [{ type: "input_text", text: "follow-up" }] }]
   const body = { ...quick, input: history, max_output_tokens: 2_000, store: true, stream: false, include: [] }
+  const credential = randomUUID()
   for (const format of ["chatgpt", "siwc", "api"]) {
-    const request = researchBody(body, { format, apiKey: "not-for-body" })
+    const request = researchBody(body, { format, apiKey: credential })
     assert.equal(request.store, false)
     assert.equal(request.stream, true)
     assert.deepEqual(request.include, ["reasoning.encrypted_content"])
@@ -56,7 +58,7 @@ test("OAuth normalizes user text and replays typed reasoning, assistant messages
     assert.equal(request.max_output_tokens, format === "api" ? 2_000 : undefined)
     assert.deepEqual(request.input.slice(1), history.slice(1))
     assert.deepEqual(request.input[0].content, format === "api" ? "first" : [{ type: "input_text", text: "first" }])
-    assert.doesNotMatch(JSON.stringify(request), /not-for-body/)
+    assert.ok(!JSON.stringify(request).includes(credential))
   }
   assert.deepEqual(researchBody(quick, { format: "siwc" }).input,
     [{ role: "user", content: [{ type: "input_text", text: args.query }] }])
@@ -217,9 +219,10 @@ test("SSE handles split CRLF, EOF tail, heartbeat cursor and duplicate replay", 
 test("compact terminal SSE envelopes keep streamed evidence and sanitized usage and finish without EOF", async () => {
   const state = initialState()
   const reasoning = { id: "r1", type: "reasoning", encrypted_content: "opaque" }
+  const credential = randomUUID()
   const usage = { input_tokens: 30, output_tokens: 20, total_tokens: 50,
-    input_tokens_details: { cached_tokens: 0, secret: "fixture-secret" }, output_tokens_details: { reasoning_tokens: 3 },
-    api_key: "fixture-secret" }
+    input_tokens_details: { cached_tokens: 0, secret: credential }, output_tokens_details: { reasoning_tokens: 3 },
+    api_key: credential }
   const response = { ...final("done"), output: [message("done")], usage }
   const events = [event("response.output_item.done", { item: reasoning }), event("response.output_item.done", { item: search }),
     event("response.completed", { response })]
@@ -230,11 +233,12 @@ test("compact terminal SSE envelopes keep streamed evidence and sanitized usage 
   assert.ok(cancelled)
   assert.deepEqual(snapshot(state).output, [reasoning, search, message("done")])
   assert.deepEqual(snapshot(state).usage, safeUsage(usage))
-  assert.doesNotMatch(JSON.stringify(state), /fixture-secret/)
+  assert.ok(!JSON.stringify(state).includes(credential))
   const report = searchResult(snapshot(state), searchRequest(args))
   assert.equal(report.status, "completed")
   assert.deepEqual(report.usage, { input_tokens: 30, output_tokens: 20, total_tokens: 50, cached_input_tokens: 0, reasoning_tokens: 3 })
-  assert.doesNotMatch(JSON.stringify(report), /opaque|fixture-secret/)
+  assert.doesNotMatch(JSON.stringify(report), /opaque/)
+  assert.ok(!JSON.stringify(report).includes(credential))
 })
 
 test("the JSON fallback preserves provided usage and does not invent missing counters", async () => {

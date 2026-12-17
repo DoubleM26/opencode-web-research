@@ -26,7 +26,7 @@ const response = {
 const root = await mkdtemp(join(tmpdir(), "web-research-demo-"))
 const context = { sessionID: "demo-session", location: root }
 const auth = { provider: "demo", baseURL: "https://example.invalid/v1", model: "fixture-model",
-  format: "api", apiKey: "offline-placeholder", scopeKey: "demo-account" }
+  format: "api", scopeKey: "demo-account" }
 const fixture = Promise.withResolvers()
 let requests = 0
 const jobs = new ResearchService({ root, request: () => {

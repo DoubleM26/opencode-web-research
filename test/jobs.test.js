@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -6,7 +7,7 @@ import test from "node:test"
 import { ResearchService } from "../src/jobs.js"
 
 const auth = { provider: "openai", baseURL: "https://api.openai.com/v1", format: "api",
-  apiKey: "do-not-store-this-token", scopeKey: "account-a", model: "gpt-6.1-sol" }
+  apiKey: randomUUID(), scopeKey: "account-a", model: "gpt-6.1-sol" }
 const context = { sessionID: "session-a", location: "/project" }
 const citation = "https://example.org/docs"
 const items = [
@@ -50,7 +51,7 @@ test("continuation after reload replays saved items, stays on the same account/m
 
   const reloaded = new ResearchService({ root, request })
   await assert.rejects(reloaded.load(id, async () => ({ ...auth, scopeKey: "account-b" })), /different provider connection/)
-  const { job: parent } = await reloaded.load(id, async () => ({ ...auth, apiKey: "refreshed-token" }))
+  const { job: parent } = await reloaded.load(id, async () => ({ ...auth, apiKey: randomUUID() }))
   const next = await reloaded.start({ query: "Second question" }, context, { ...auth, model: "a-different-model" }, { parent })
   assert.equal(next.content.parent_research_id, id)
   assert.equal(requests.length, 2)
@@ -154,7 +155,7 @@ test("HTTP and stream diagnostics never store reflected credentials", async t =>
   for (let request = 0; request < 2; request++) {
     const { content } = await jobs.start({ query: "Check reflected error" }, context, auth)
     assert.deepEqual(content.provider_error, { code: "unsupported_value", type: "invalid_request_error" })
-    assert.doesNotMatch(await readFile(jobs.path(content.research_id), "utf8"), /do-not-store-this-token/)
+    assert.ok(!(await readFile(jobs.path(content.research_id), "utf8")).includes(auth.apiKey))
   }
 })
 

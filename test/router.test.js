@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { assertResearchCapability, observeResearchCapability, parseOptions, resolveProviderAuth, resolveResearchAuth } from "../src/router.js"
 
@@ -54,10 +55,12 @@ function mockHost({ selected = "openai", providers = {}, models = [], connection
 
 const modelInventory = [model("openai", "gpt-6-luna"), model("openai", "gpt-6.1-sol")]
 const oauth = (id = "cred_native") => ({ type: "credential", id, method: "oauth", label: "Test account" })
-const access = (methodID, token = "fake-oauth-access", metadata) => ({
-  type: "oauth", methodID, access: token, expires: 9999999999999, refresh: "fake-refresh", metadata,
+const defaultAccess = randomUUID()
+const defaultKey = randomUUID()
+const access = (methodID, token = defaultAccess, metadata) => ({
+  type: "oauth", methodID, access: token, expires: 9999999999999, refresh: randomUUID(), metadata,
 })
-const key = (value = "fake-api-key") => ({ type: "key", key: value })
+const key = (value = defaultKey) => ({ type: "key", key: value })
 const envKey = { type: "env", name: "OPENAI_API_KEY" }
 
 test("parses and validates only the router options", () => {
@@ -101,7 +104,7 @@ test("pinned research and auth-only lookup ignore the session and use the same a
   assert.deepEqual(host.calls, [["provider", "openai"], ["active", "openai"], ["resolve", "cred_native"]])
   assert.equal(auth.format, "siwc")
   assert.equal(auth.baseURL, OPENAI)
-  assert.equal(auth.apiKey, "fake-oauth-access")
+  assert.equal(auth.apiKey, defaultAccess)
   const { routing, ...researchAuth } = await resolveResearchAuth(host, options, { ...request, providerID: "openai" })
   assert.deepEqual(researchAuth, { ...auth, model: "gpt-6.1-sol" })
   assert.deepEqual(routing, { mode: "pinned", attempts: [{ route: "primary", provider: "openai", code: "selected",
@@ -111,7 +114,7 @@ test("pinned research and auth-only lookup ignore the session and use the same a
 })
 
 test("legacy OAuth pins the Codex origin, uses active account headers and survives token refresh", async () => {
-  let token = "fake-token-1"
+  let token = randomUUID()
   let active = oauth()
   let method = "chatgpt-browser"
   const host = mockHost({
@@ -132,7 +135,7 @@ test("legacy OAuth pins the Codex origin, uses active account headers and surviv
     "x-codex-beta-features": "remote_compaction_v2",
   })
   assert.match(first.scopeKey, /^[a-f0-9]{64}$/)
-  token = "fake-refreshed-token"
+  token = randomUUID()
   method = "chatgpt-headless"
   const refreshed = await resolveProviderAuth(host, {}, "openai")
   assert.equal(refreshed.apiKey, token)
@@ -142,9 +145,10 @@ test("legacy OAuth pins the Codex origin, uses active account headers and surviv
 })
 
 test("direct key auth uses the active integration credential or the provider's configured API key", async () => {
-  let current = "fake-env-key"
+  let current = randomUUID()
+  const configuredKey = randomUUID()
   const openai = provider("openai", {
-    settings: { baseURL: `${OPENAI}/`, apiKey: "fake-configured-key", organization: "org-test", project: "proj-test" },
+    settings: { baseURL: `${OPENAI}/`, apiKey: configuredKey, organization: "org-test", project: "proj-test" },
     headers: { "X-Configured": "yes", "OpenAI-Project": "proj-header-override" },
   })
   const host = mockHost({ providers: { openai }, models: modelInventory, connection: envKey, credential: () => key(current) })
@@ -154,11 +158,11 @@ test("direct key auth uses the active integration credential or the provider's c
   assert.equal(first.apiKey, current)
   assert.deepEqual(first.headers, { "openai-organization": "org-test", "openai-project": "proj-header-override", "x-configured": "yes" })
   assert(!host.calls.some(([call]) => call === "session"))
-  current = "fake-rotated-key"
+  current = randomUUID()
   assert.notEqual((await resolveProviderAuth(host, {}, "openai")).scopeKey, first.scopeKey)
   openai.headers["OpenAI-Project"] = "different-project"
   const configured = mockHost({ providers: { openai }, models: modelInventory })
-  assert.equal((await resolveProviderAuth(configured, {}, "openai")).apiKey, "fake-configured-key")
+  assert.equal((await resolveProviderAuth(configured, {}, "openai")).apiKey, configuredKey)
   assert(!configured.calls.some(([call]) => call === "resolve"))
 })
 
@@ -270,7 +274,7 @@ test("OAuth and OpenCode's ChatGPT token env alias cannot be used by a pinned ga
 
 test("a qualified primary override does not change the model on a configured fallback", async () => {
   const host = mockHost({
-    providers: { gateway: provider("gateway", { package: COMPATIBLE, settings: { baseURL: GATEWAY, apiKey: "fake-config-key" } }) },
+    providers: { gateway: provider("gateway", { package: COMPATIBLE, settings: { baseURL: GATEWAY, apiKey: randomUUID() } }) },
     models: [model("gateway", "gpt-6-luna")],
   })
   const options = { ...optionsForGateway, models: { quick: "missing/custom-model" },
@@ -385,14 +389,14 @@ test("capability evidence is isolated across hosts, key rotations, credentials, 
 
 test("OAuth refresh keeps evidence but a different account does not inherit it", async () => {
   for (const methodID of ["chatgpt-browser", "chatgpt-token-sharing"]) {
-    let token = "fake-oauth-token"
+    let token = randomUUID()
     let accountID = "account-a"
     let accountField = "accountID"
     const host = mockHost({ providers: { openai: provider("openai") }, models: modelInventory, connection: oauth(),
       credential: () => access(methodID, token, { [accountField]: accountID }) })
     const first = await resolveResearchAuth(host, {}, request)
     observeResearchCapability(first, first.model, searchCompleted)
-    token = "fake-refreshed-token"
+    token = randomUUID()
     accountField = "accountId"
     assert.equal((await resolveResearchAuth(host, {}, request)).routing.attempts[0].capability, "observed")
     assert.equal((await resolveProviderAuth(host, {}, "openai")).scopeKey, first.scopeKey)
