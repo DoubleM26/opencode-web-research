@@ -1,0 +1,59 @@
+[
+  {
+    "id": "sqlite-foreign-keys",
+    "depth": "quick",
+    "query": "In SQLite 3.46.0, is foreign-key enforcement enabled by default on every connection, and which SQL statement enables it? Cite the official SQLite docs.",
+    "checks": ["Disabled by default in a standard build; compile-time defaults may differ", "PRAGMA foreign_keys = ON", "Per connection"],
+    "reference": "https://www.sqlite.org/foreignkeys.html"
+  },
+  {
+    "id": "git-force-lease",
+    "depth": "quick",
+    "query": "According to the Git 2.47.0 manual, what does git push --force-with-lease=<refname>:<expect> check? Give the official reference.",
+    "checks": ["Requires the remote ref's current value to equal the explicitly expected value", "An empty expectation requires the remote ref not to exist"],
+    "reference": "https://git-scm.com/docs/git-push/2.47.0"
+  },
+  {
+    "id": "python-timeout-error",
+    "depth": "standard",
+    "query": "Explain why Python 3.12 code using asyncio.timeout() cannot catch its converted TimeoutError inside the async with block. Check how the official docs describe wait_for() as well, with sources.",
+    "checks": ["Context manager converts CancelledError into TimeoutError on exit", "Catch outside the context", "wait_for cancels the awaited task on timeout unless shielded and waits for cancellation"],
+    "reference": "https://docs.python.org/3.12/library/asyncio-task.html#timeouts"
+  },
+  {
+    "id": "typescript-verbatim-module-syntax",
+    "depth": "standard",
+    "query": "An import meant only for a TypeScript interface remains in emitted JavaScript with TypeScript 5.0 and verbatimModuleSyntax. What syntax fixes it? Explain the difference between import type and an inline type specifier in a named import that otherwise has no values.",
+    "checks": ["Unmarked imports are preserved", "import type can be erased entirely", "An inline-only named type import can emit an empty import, retaining module side effects"],
+    "reference": "https://www.typescriptlang.org/tsconfig/verbatimModuleSyntax.html"
+  },
+  {
+    "id": "etag-preconditions",
+    "depth": "deep",
+    "query": "Use RFC 9110 and one authoritative implementation reference to compare If-Match and If-None-Match. Explain safe conditional GET and preventing an update from overwriting a concurrent write. Reconcile weak and strong comparators and the relevant status codes.",
+    "checks": ["If-Match uses strong comparison, and a failed precondition normally returns 412", "If-None-Match uses weak comparison; failed conditions return 304 for GET/HEAD, 412 otherwise", "Concrete examples for both use cases", "Cites RFC 9110 and a relevant implementation reference"],
+    "reference": "https://www.rfc-editor.org/rfc/rfc9110.html#name-preconditions"
+  },
+  {
+    "id": "postgres-repeatable-read",
+    "depth": "deep",
+    "query": "PostgreSQL 16 says its Repeatable Read prevents phantom reads, while an SQL isolation table may say they are possible. Reconcile the statements using official sources and explain one example of an anomaly Serializable would reject that Repeatable Read may allow.",
+    "checks": ["The SQL table describes minimum guarantees, PostgreSQL implements stronger snapshot isolation", "No phantom reads in PostgreSQL Repeatable Read", "Serialization anomaly such as write skew remains possible", "Application must be prepared to retry serialization failures"],
+    "reference": "https://www.postgresql.org/docs/16/transaction-iso.html"
+  },
+  {
+    "id": "sqlite-wal",
+    "depth": "standard",
+    "query": "In SQLite WAL mode, can readers run concurrently with a writer, can two writers write at once, and does it work with clients on different hosts over a network filesystem? Use official documentation.",
+    "checks": ["Readers and writer can overlap in WAL", "One writer at a time", "Participants must be on the same host; shared memory requirement"],
+    "reference": "https://sqlite.org/wal.html"
+  },
+  {
+    "id": "sqlite-wal-followup",
+    "parent": "sqlite-wal",
+    "depth": "standard",
+    "query": "In the mode from the preceding answer, how can long readers cause its extra file to grow without bound? Verify with the same primary documentation.",
+    "checks": ["Identifies WAL mode and the WAL file from the preceding answer", "A long reader can prevent a checkpoint from completing or the WAL from resetting", "Continued writes may grow the file; describes checkpoint starvation"],
+    "reference": "https://sqlite.org/wal.html#avoiding_excessively_large_wal_files"
+  }
+]
